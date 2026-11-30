@@ -11,7 +11,7 @@ state_verified_against: worker@main c34de93 · back@main 90b7ef66 · 2026-11-27
 The `generateFileActivity` asks the main API to turn a node's text into a file and returns the file URL. It lives in `src/modules/temporal/activities/activities.service.ts`.
 
 <Warning>
-This activity makes a real HTTP call, but it is **dead code**: no live workflow invokes it. It is registered in `worker.service.ts` and proxied in `workflows/configs.ts`, and the only reference in a workflow is a commented-out block in `process-agent.workflow.ts`. `processAgent` itself is not exported from `workflows/index.ts`, so the worker does not register it. Until something calls this activity, it never runs in production.
+This activity makes a real HTTP call, but it is **dead code**: no live workflow invokes it. It is registered in `worker.service.ts` and proxied in `workflows/configs.ts`, and no workflow references it. Until something calls this activity, it never runs in production.
 </Warning>
 
 The back endpoint behind it, `POST /worker/generate-file`, is live: the Display Box (`display-box.service.ts`) and Report Builder (`report-builder.service.ts`) services call it directly with `fetch`, not through this activity.

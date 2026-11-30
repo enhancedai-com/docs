@@ -310,8 +310,7 @@
                     "pages": [
                       "worker/workflows/worker-service",
                       "worker/workflows/process-single-node",
-                      "worker/workflows/process-batch",
-                      "worker/workflows/process-agent"
+                      "worker/workflows/process-batch"
                     ]
                   },
                   {
@@ -690,8 +689,7 @@
                     "pages": [
                       "worker/workflows/worker-service",
                       "worker/workflows/process-single-node",
-                      "worker/workflows/process-batch",
-                      "worker/workflows/process-agent"
+                      "worker/workflows/process-batch"
                     ]
                   },
                   {
