@@ -66,8 +66,6 @@ Workflows define the execution logic and orchestrate activities. They are determ
 - `deliverRunOutputs` - Delivers a finished run's outputs by email or callback (see [`deliverEmailActivity` and friends](/worker/activities/deliver-run-outputs))
 - `completionWorkflow` - Wraps `completionActivity` for the completions API
 
-[`processAgent`](/worker/workflows/process-agent) still exists in `process-agent.workflow.ts`, but `index.ts` does not export it, so the worker does not register it.
-
 ### Activities
 
 Activities are the actual operations performed by workflows. They can:

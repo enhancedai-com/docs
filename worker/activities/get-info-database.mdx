@@ -9,7 +9,7 @@ state_verified_against: worker@main c34de93 · back@main 90b7ef66 · 2026-11-27
 ## Overview
 
 <Warning>
-`getInfoInDatabaseActivity` is currently **dead code**. It's implemented (`src/modules/temporal/activities/activities.service.ts:481-491`), registered with the Temporal worker (`worker.service.ts`) and proxied in `workflows/configs.ts`, but no workflow (`process-single-node.workflow.ts`, `process-agent.workflow.ts`, or any other) ever calls it. The activity that actually fetches node info in its place is [`getNodeInfoActivity`](#the-activity-actually-used-getnodeinfoactivity), described below.
+`getInfoInDatabaseActivity` is currently **dead code**. It's implemented (`src/modules/temporal/activities/activities.service.ts:481-491`), registered with the Temporal worker (`worker.service.ts`) and proxied in `workflows/configs.ts`, but no workflow (`process-single-node.workflow.ts` or any other) ever calls it. The activity that actually fetches node info in its place is [`getNodeInfoActivity`](#the-activity-actually-used-getnodeinfoactivity), described below.
 </Warning>
 
 `getInfoInDatabaseActivity` executes an arbitrary, caller-supplied SQL query against the worker's database pool and returns the first row. It's a generic query-runner, not specific to nodes — there's nothing in its implementation that reads node data, only what a caller's `query`/`params` ask for.

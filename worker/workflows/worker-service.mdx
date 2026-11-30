@@ -121,8 +121,6 @@ taskQueue: process.env.TEMPORAL_TASK_QUEUE || "enhanced-ai-queue",
 | `completionWorkflow` | The Completions API (`router.service.ts`) |
 | `deliverRunOutputs` | Output delivery (`output-delivery.service.ts`). See [deliverRunOutputs](/worker/activities/deliver-run-outputs) |
 
-[`processAgent`](/worker/workflows/process-agent) is not exported, so it is not registered.
-
 ## Registered activities
 
 The worker registers **64** activities: 60 from `ActivitiesService` and 4 from `DeliveryActivities`. All of them are wrapped by `bindRunToken` before registration.
@@ -216,4 +214,3 @@ If workflows execute but return incorrect results or "Node not found" errors:
 - [Worker overview](/worker/overview)
 - [processSingleNode workflow](/worker/workflows/process-single-node)
 - [processBatch workflow](/worker/workflows/process-batch)
-- [processAgent workflow](/worker/workflows/process-agent)

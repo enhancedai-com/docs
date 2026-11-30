@@ -171,7 +171,7 @@ When processing a `TEXT_GENERATOR` node, the workflow:
 4. **Charges tokens**: Records token usage for billing using [`chargeTokensActivity`](/worker/activities/charge-tokens)
 
 <Warning>
-There is no file-generation step. `generateFileActivity` is never called anywhere in `process-single-node.workflow.ts` — it's dead code today, only referenced from a commented-out block in `process-agent.workflow.ts`. See [generateFile](/worker/activities/generate-file).
+There is no file-generation step. `generateFileActivity` is never called anywhere in `process-single-node.workflow.ts` — it's dead code today. See [generateFile](/worker/activities/generate-file).
 </Warning>
 
 ## Error handling
@@ -245,4 +245,3 @@ await this.temporalService.client.start("processSingleNode", {
 
 - [Worker overview](/worker/overview)
 - [Activities documentation](/worker/activities/notify-status)
-- [processAgent workflow](/worker/workflows/process-agent) (not registered)
