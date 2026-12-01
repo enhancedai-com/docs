@@ -1,0 +1,92 @@
+---
+title: "Apagar um documento"
+description: "DELETE /flux/memory-pods/:podId/delete-document — remove um ou mais arquivos de um pod, junto com os embeddings deles."
+---
+
+Apague documentos de um memory pod pelo nome. O endpoint remove tanto a linha de `namespace_file` quanto os vetores associados no Pinecone, pelo pipeline unificado.
+
+| Método | Caminho |
+| --- | --- |
+| `DELETE` | `/flux/memory-pods/:podId/delete-document` |
+
+## Requisição
+
+### Headers
+
+```http
+api-key: <your-api-key>
+content-type: application/json
+```
+
+### Parâmetro de caminho
+
+| Campo | Tipo | Obrigatório | Observações |
+| --- | --- | --- | --- |
+| `podId` | UUID | sim | O pod de onde os arquivos serão apagados. Precisa estar visível no escopo da api-key. |
+
+### Corpo
+
+| Campo | Tipo | Obrigatório | Observações |
+| --- | --- | --- | --- |
+| `fileNames` | array de strings | sim | Valores exatos de `fileName` a remover. Cada item precisa corresponder a um arquivo atual do pod; nomes desconhecidos são ignorados sem aviso. |
+
+```json
+{
+  "fileNames": ["lab-results.pdf", "discharge-summary.pdf"]
+}
+```
+
+### Exemplo
+
+```bash
+curl -X DELETE "https://app.fluxprompt.ai/flux/memory-pods/8c5b1b1c-3a4f-4b2e-9c5d-1a2b3c4d5e6f/delete-document" \
+  -H "api-key: <your-api-key>" \
+  -H "content-type: application/json" \
+  -d '{ "fileNames": ["lab-results.pdf"] }'
+```
+
+## Resposta
+
+Devolve o pod atualizado (sem os arquivos apagados), ou `null` se o pod não existir mais:
+
+```json
+{
+  "success": true,
+  "data": {
+    "message": "Files deleted",
+    "pods": {
+      "id": "8c5b1b1c-3a4f-4b2e-9c5d-1a2b3c4d5e6f",
+      "name": "Case 12345 — Patient X",
+      "embeddingModelName": "text-embedding-3-small",
+      "files": [],
+      "dimensions": [],
+      "searchUsingDimensions": false,
+      "folderId": null,
+      "rank": null,
+      "description": "Pod for medical case 12345.",
+      "metadata": { "caseId": "12345", "patientId": "X" }
+    }
+  }
+}
+```
+
+## Comportamento
+
+- Os nomes enviados que não correspondem a nenhum arquivo atual são ignorados sem erro. O servidor registra esses nomes no log e segue com o restante.
+- Para cada nome encontrado, o pipeline unificado apaga a linha de `namespace_file` e os vetores do arquivo no Pinecone.
+- A resposta reflete o estado **depois** que a remoção termina — não há fila assíncrona para esperar.
+
+<Tip>
+  Pegue os valores exatos de `fileName` em [`GET /flux/memory-pods/get`](/main-api/specific-features/pt-br/memory-pods-api/list-pods) — eles diferenciam maiúsculas de minúsculas e precisam corresponder exatamente.
+</Tip>
+
+## Erros
+
+| HTTP | Causa | O que fazer |
+| --- | --- | --- |
+| `400` | `podId` não é um UUID válido. | Envie um UUID de uma resposta anterior. |
+| `400` | `fileNames` ausente ou não é um array. | Envie `fileNames` como um array de strings. |
+| `400` | Pod não encontrado no escopo de quem chama. | Confira o tipo da api-key e o escopo do pod. |
+| `401` | Header `api-key` ausente ou inválido. | Confira o header. |
+
+Veja [Erros e dicas](/main-api/specific-features/pt-br/memory-pods-api/errors-and-tips).

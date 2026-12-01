@@ -1,0 +1,135 @@
+---
+title: "Listar pastas"
+description: "GET /integrations/folders — liste todas as pastas em que você pode escrever, incluindo as pastas privadas, com filtro opcional pelo nome."
+---
+
+Antes de criar um flow, você precisa saber **em qual pasta** colocá-lo — ou escolher um nome para uma pasta nova. Este endpoint mostra todas as pastas em que você pode escrever, incluindo as suas pastas privadas.
+
+| Método | Caminho |
+|--------|------|
+| `GET` | `/integrations/folders` |
+
+## Monte a requisição
+
+<Steps>
+  <Step title="Abra uma nova aba no Postman">
+    Clique em **+ New Tab** ou pressione `Ctrl/Cmd + T`.
+  </Step>
+  <Step title="Defina o método e a URL">
+    Defina o método como **GET** e cole esta URL:
+
+    ```text
+    {{baseUrl}}/integrations/folders
+    ```
+  </Step>
+  <Step title="Adicione o header da API key">
+    Clique na aba **Headers** e adicione uma linha:
+
+    | Key | Value |
+    |-----|-------|
+    | `api-key` | `{{apiKey}}` |
+  </Step>
+  <Step title="Envie">
+    Clique no botão azul **Send**.
+  </Step>
+</Steps>
+
+## Parâmetros de query
+
+<ParamField query="name" type="string">
+  Busca por trecho do nome da pasta, sem diferenciar maiúsculas de minúsculas. Valores vazios ou só com espaços são ignorados — você recebe a lista completa. <Badge>v1.2</Badge>
+</ParamField>
+
+<ParamField query="search" type="string" deprecated>
+  Alias obsoleto de `name`. Continua aceito para manter a compatibilidade. Se os dois forem enviados, vale `name`.
+</ParamField>
+
+## Exemplo de resposta
+
+Um status verde `200 OK` e um corpo JSON como este:
+
+```json
+{
+  "folders": [
+    {
+      "id": "9f2b3c4a-1111-2222-3333-444455556666",
+      "name": "My Personal Notes",
+      "parentId": null,
+      "space": null,
+      "user": {
+        "id": "abc-123",
+        "name": "Guilherme"
+      }
+    },
+    {
+      "id": "1a2b3c4d-aaaa-bbbb-cccc-ddddeeeeffff",
+      "name": "Marketing Folder",
+      "parentId": null,
+      "space": {
+        "id": "space-uuid-123",
+        "name": "Acme Corp"
+      },
+      "user": {
+        "id": "abc-123",
+        "name": "Guilherme"
+      }
+    }
+  ]
+}
+```
+
+## Campos da resposta
+
+<ResponseField name="folders" type="object[]">
+  A lista de pastas em que você pode escrever.
+
+  <Expandable title="folder">
+    <ResponseField name="id" type="string (uuid)">
+      O UUID da pasta. Cole-o como `folderId` ao criar um agente.
+    </ResponseField>
+    <ResponseField name="name" type="string">
+      O nome de exibição da pasta.
+    </ResponseField>
+    <ResponseField name="parentId" type="string (uuid) | null">
+      A pasta acima desta, ou `null` para pastas de nível superior.
+    </ResponseField>
+    <ResponseField name="space" type="object | null">
+      `null` significa que a pasta é **privada** (fica na sua área pessoal). Quando presente, contém o `id` e o `name` do space de equipe. O `space.id` é o **mesmo UUID** que a interface do FluxPrompt usa para aquele space.
+    </ResponseField>
+    <ResponseField name="user" type="object">
+      O dono desta pasta, com `id` e `name`.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+## Filtre pelo nome
+
+<Badge>v1.2</Badge>
+
+Tem centenas de pastas? Adicione `?name=<text>` para filtrar pelo nome (busca por trecho, sem diferenciar maiúsculas de minúsculas):
+
+```text
+{{baseUrl}}/integrations/folders?name=marketing
+```
+
+Isso retorna só as pastas cujo nome contém "marketing".
+
+<Tip>
+No Postman, clique na aba **Params** ao lado de **Headers**, adicione uma linha com a chave `name` e o valor `marketing`, e o Postman monta a URL para você.
+</Tip>
+
+## Como ler esta resposta
+
+- **`space: null`** significa **pasta pessoal** (fica na sua área privada, e não em um space de equipe). Use esta pasta **omitindo** `spaceId` ao criar um flow.
+- **`space: { id, name }`** significa que a pasta está **dentro de um space de equipe**. O `space.id` mostrado aqui é o mesmo UUID que a interface do FluxPrompt usa para aquele space — cole-o diretamente como `spaceId`.
+- **`parentId: null`** significa que é uma pasta de nível superior.
+
+<Tip>
+Clique em um valor de `id` no Postman, clique com o botão direito e escolha **Copy**. Você vai precisar dele no próximo endpoint.
+</Tip>
+
+## Próximo passo
+
+<Card title="Listar agentes" icon="bot" href="/main-api/specific-features/pt-br/integrations-api/list-agents">
+  Descubra todos os seus agentes e as URLs de API e webhook prontas para uso.
+</Card>

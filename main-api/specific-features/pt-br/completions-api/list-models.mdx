@@ -1,0 +1,136 @@
+---
+title: "Listar modelos"
+description: "GET /v1/models — lista os modelos disponíveis para a sua API key na API de completions, em um formato compatível com a OpenAI mais os campos de capacidade do FluxPrompt."
+---
+
+Liste os modelos que a sua API key pode usar com a API de completions. A resposta é uma lista compatível com a OpenAI, com campos extras do FluxPrompt que descrevem as capacidades de cada modelo.
+
+| Método | Caminho |
+| --- | --- |
+| `GET` | `/v1/models` |
+
+O endpoint devolve apenas modelos de texto que estão ativos, não estão obsoletos, estão habilitados para a sua empresa e rodam em um provedor suportado (`openai`, `anthropic`, `gemini`, `groq`, `perplexity`, `xai`, `moonshot`, `mistral`, `typesafe`, `cloudflare`). A lista é ordenada pelo id do modelo.
+
+## Requisição
+
+### Cabeçalhos
+
+```http
+api-key: <your-api-key>
+```
+
+Sem corpo de requisição e sem parâmetros de query. Um header `api-key` ausente ou inválido devolve `401`.
+
+### Exemplo
+
+<CodeGroup>
+
+```bash cURL
+curl "https://api.fluxprompt.ai/v1/models" \
+  -H "api-key: <your-api-key>"
+```
+
+```python OpenAI SDK (Python)
+from openai import OpenAI
+
+client = OpenAI(
+    base_url="https://api.fluxprompt.ai/v1",
+    api_key="unused",  # FluxPrompt reads the api-key header instead
+    default_headers={"api-key": "<your-api-key>"},
+)
+
+models = client.models.list()
+for model in models.data:
+    print(model.id)
+```
+
+</CodeGroup>
+
+<Tip>
+Cada `id` na resposta é exatamente o que você passa como `model` em [Chat completions](/main-api/specific-features/pt-br/completions-api/chat-completions).
+</Tip>
+
+## Resposta
+
+Em caso de sucesso, devolve um objeto de lista no formato da OpenAI. Cada item é uma entrada de modelo com os campos padrão da OpenAI mais os campos de capacidade do FluxPrompt.
+
+```json
+{
+  "object": "list",
+  "data": [
+    {
+      "id": "claude-sonnet-4-6",
+      "object": "model",
+      "created": 1767225600,
+      "owned_by": "anthropic",
+      "provider": "anthropic",
+      "supports_reasoning": true,
+      "context_window": 200000,
+      "context_length": 200000,
+      "max_input_tokens": 200000,
+      "max_output_tokens": 64000,
+      "supports_prompt_caching": true
+    }
+  ]
+}
+```
+
+### Campos da resposta
+
+<ResponseField name="object" type="string">
+  Sempre `list` na resposta de nível superior.
+</ResponseField>
+
+<ResponseField name="data" type="array">
+  Os modelos disponíveis. Cada entrada tem os campos abaixo.
+</ResponseField>
+
+<ResponseField name="data[].id" type="string">
+  O id do modelo. Passe-o como `model` em [Chat completions](/main-api/specific-features/pt-br/completions-api/chat-completions).
+</ResponseField>
+
+<ResponseField name="data[].object" type="string">
+  Sempre `model`.
+</ResponseField>
+
+<ResponseField name="data[].created" type="integer">
+  Timestamp Unix (em segundos).
+</ResponseField>
+
+<ResponseField name="data[].owned_by" type="string">
+  O provedor resolvido (campo compatível com a OpenAI), como `anthropic` ou `openai`.
+</ResponseField>
+
+<ResponseField name="data[].provider" type="string">
+  O provedor resolvido (campo do FluxPrompt). Mesmo valor de `owned_by`.
+</ResponseField>
+
+<ResponseField name="data[].supports_reasoning" type="boolean">
+  Se o modelo aceita parâmetros de thinking / raciocínio. Veja [Parâmetros avançados do provedor](/main-api/specific-features/pt-br/completions-api/chat-completions#parâmetros-avançados-do-provedor).
+</ResponseField>
+
+<ResponseField name="data[].context_window" type="integer">
+  Máximo de tokens de contexto. `0` quando o modelo não tem janela de contexto registrada.
+</ResponseField>
+
+<ResponseField name="data[].context_length" type="integer">
+  Máximo de tokens de contexto. Mesmo valor de `context_window`.
+</ResponseField>
+
+<ResponseField name="data[].max_input_tokens" type="integer | null">
+  Máximo de tokens de entrada. Usa a janela de contexto quando o modelo não tem um limite de entrada separado, e é `null` quando nenhum dos dois está registrado.
+</ResponseField>
+
+<ResponseField name="data[].max_output_tokens" type="integer | null">
+  Máximo de tokens de saída. Também é o limite padrão de `max_tokens` nos chat completions. `null` quando o modelo não tem um teto registrado: vale o padrão do provedor. Uma requisição sem streaming é limitada a 16.384 tokens mesmo quando o teto do modelo é maior.
+</ResponseField>
+
+<ResponseField name="data[].supports_prompt_caching" type="boolean">
+  Se o modelo roda em um provedor que suporta cache de prompt: `anthropic`, `openai`, `gemini`, `xai`, `groq`, `moonshot` ou `cloudflare`. Veja [Cache de prompt](/main-api/specific-features/pt-br/completions-api/chat-completions#cache-de-prompt).
+</ResponseField>
+
+## Erros
+
+| HTTP | Causa |
+| --- | --- |
+| `401` | Header `api-key` ausente ou inválido. |

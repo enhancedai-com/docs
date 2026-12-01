@@ -1,0 +1,115 @@
+---
+title: "Listar ou obter memory pods"
+description: "GET /flux/memory-pods/get — lista todos os pods no escopo ou busca um único pod por id ou nome."
+---
+
+Recupere os memory pods que quem chama consegue acessar. Use o mesmo endpoint para listar todos os pods visíveis, buscar um por id ou pesquisar por nome.
+
+| Método | Caminho |
+| --- | --- |
+| `GET` | `/flux/memory-pods/get` |
+
+## Requisição
+
+### Headers
+
+```http
+api-key: <your-api-key>
+```
+
+### Parâmetros de query
+
+| Campo | Tipo | Obrigatório | Observações |
+| --- | --- | --- | --- |
+| `id` | UUID | não | Se informado, devolve só esse pod (ou um array vazio se ele não estiver no escopo). |
+| `podName` | string | não | Filtro por trecho do nome do pod, sem diferenciar maiúsculas de minúsculas. |
+
+Os dois parâmetros são opcionais. Sem nenhum deles, o endpoint devolve todos os pods visíveis para a api-key.
+
+### Exemplos
+
+<CodeGroup>
+
+```bash List all pods in scope
+curl "https://app.fluxprompt.ai/flux/memory-pods/get" \
+  -H "api-key: <your-api-key>"
+```
+
+```bash Fetch by id
+curl "https://app.fluxprompt.ai/flux/memory-pods/get?id=8c5b1b1c-3a4f-4b2e-9c5d-1a2b3c4d5e6f" \
+  -H "api-key: <your-api-key>"
+```
+
+```bash Search by name
+curl "https://app.fluxprompt.ai/flux/memory-pods/get?podName=Case%2012345" \
+  -H "api-key: <your-api-key>"
+```
+
+</CodeGroup>
+
+## Resposta
+
+O campo `pods` é sempre um array. Cada item é um `NamespaceResponseDto` completo:
+
+```json
+{
+  "success": true,
+  "data": {
+    "message": "OK",
+    "pods": [
+      {
+        "id": "8c5b1b1c-3a4f-4b2e-9c5d-1a2b3c4d5e6f",
+        "name": "Case 12345 — Patient X",
+        "embeddingModelName": "text-embedding-3-small",
+        "files": [
+          {
+            "id": "1f8a5d3e-9b22-4cd0-8e91-2b3a4c5d6e7f",
+            "fileName": "lab-results-2026-04-12.pdf",
+            "chunkingMethod": "by1000Characters",
+            "metadatas": [],
+            "dimensions": [],
+            "status": "Finished"
+          }
+        ],
+        "dimensions": [],
+        "searchUsingDimensions": false,
+        "folderId": null,
+        "rank": null,
+        "description": "Pod for medical case 12345.",
+        "metadata": { "caseId": "12345", "patientId": "X" }
+      }
+    ]
+  }
+}
+```
+
+### Valores de status do arquivo
+
+O `files[].status` mostra o progresso da ingestão:
+
+| Status | Significado |
+| --- | --- |
+| `Pending` | Aceito, ainda não entrou na fila |
+| `Enqueued` | Na fila de processamento |
+| `Processing` | Sendo dividido em chunks e convertido em embeddings agora |
+| `Finished` | Pronto para recuperação |
+| `Error` | A ingestão falhou; inspecione o arquivo e tente de novo |
+| `Migrated` | Preenchido a partir da coluna legada `namespace.files`. Trate como `Finished` para recuperação. |
+
+## Escopo
+
+Os resultados se restringem aos pods que a api-key enxerga. Ordem de resolução:
+
+1. `apiKeySpaceId` de uma chave de space — limita a lista a esse space.
+2. Caso contrário, o escopo pessoal + `companyUser` de quem chama.
+
+A consulta por `id` também respeita o escopo; um pod fora da visibilidade de quem chama devolve um array vazio, não um 403.
+
+## Erros
+
+| HTTP | Causa | O que fazer |
+| --- | --- | --- |
+| `400` | `id` foi informado, mas não é um UUID válido. | Envie um UUID bem formado ou omita o parâmetro. |
+| `401` | Header `api-key` ausente ou inválido. | Confira o nome e o valor do header. |
+
+Veja [Erros e dicas](/main-api/specific-features/pt-br/memory-pods-api/errors-and-tips).

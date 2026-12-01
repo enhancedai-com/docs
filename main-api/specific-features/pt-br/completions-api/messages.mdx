@@ -1,0 +1,335 @@
+---
+title: "Messages (compatível com a Anthropic)"
+description: "POST /v1/messages e POST /v1/messages/count_tokens — endpoints compatíveis com a Anthropic Messages API que executam qualquer modelo suportado pelo FluxPrompt, para que os SDKs da Anthropic e o Claude Code funcionem com o FluxPrompt."
+---
+
+Os endpoints de Messages falam a Anthropic Messages API. Envie uma requisição no formato da Anthropic e o FluxPrompt resolve o provedor a partir do id em `model`, executa o modelo e devolve uma mensagem no formato da Anthropic. Você pode usar qualquer modelo que o FluxPrompt suporta, não só os modelos Claude.
+
+| Método | Caminho | Propósito |
+| --- | --- | --- |
+| `POST` | `/v1/messages` | Executa uma mensagem, como resposta única ou como stream. |
+| `POST` | `/v1/messages/count_tokens` | Conta os tokens de entrada de uma requisição de Messages. |
+
+Por baixo dos panos, o FluxPrompt traduz a requisição para o mesmo pipeline de [Chat completions](/main-api/specific-features/pt-br/completions-api/chat-completions). O controle de acesso aos modelos, a verificação de créditos, o tratamento de imagens, a cobrança e os [Logs de completions](/main-api/specific-features/pt-br/completions-api/completion-logs) são compartilhados entre os dois endpoints.
+
+## Autenticação
+
+Envie a sua API key do FluxPrompt em qualquer um destes headers:
+
+| Header | Exemplo |
+| --- | --- |
+| `x-api-key` | `x-api-key: <your-api-key>` |
+| `Authorization` | `Authorization: Bearer <your-api-key>` |
+| `api-key` | `api-key: <your-api-key>` |
+
+Os SDKs da Anthropic enviam `x-api-key` por padrão, então você só troca a URL base. Uma chave ausente ou inválida devolve `401`.
+
+## Uso com o SDK da Anthropic e o Claude Code
+
+Aponte o cliente para `https://api.fluxprompt.ai` e use a sua API key do FluxPrompt.
+
+<CodeGroup>
+
+```python Anthropic SDK (Python)
+import anthropic
+
+client = anthropic.Anthropic(
+    base_url="https://api.fluxprompt.ai",
+    api_key="<your-api-key>",
+)
+
+message = client.messages.create(
+    model="claude-sonnet-4-6",
+    max_tokens=256,
+    messages=[{"role": "user", "content": "Summarize the theory of relativity in one sentence."}],
+)
+print(message.content[0].text)
+```
+
+```bash Claude Code
+export ANTHROPIC_BASE_URL="https://api.fluxprompt.ai"
+export ANTHROPIC_AUTH_TOKEN="<your-api-key>"
+claude
+```
+
+</CodeGroup>
+
+<Note>
+O FluxPrompt aceita o que o Claude Code envia: mensagens de sistema dentro de `messages`, configurações de thinking com campos extras, descrições longas de ferramentas (até 100.000 caracteres), o header `anthropic-beta`, `metadata.user_id`, `context_management` e o header `x-claude-code-session-id`. Veja [Requisição](#requisição) para os detalhes.
+</Note>
+
+## Requisição
+
+### Cabeçalhos
+
+```http
+x-api-key: <your-api-key>
+content-type: application/json
+```
+
+Opcionalmente, envie `anthropic-beta`, e `x-session-id` ou `x-claude-code-session-id`. O FluxPrompt repassa o header beta junto com a requisição, e usa o identificador de sessão para o [cache de prompt](#cache-de-prompt).
+
+### Corpo
+
+| Campo | Tipo | Obrigatório | Observações |
+| --- | --- | --- | --- |
+| `model` | string | sim | O id do modelo. Qualquer modelo de [Listar modelos](/main-api/specific-features/pt-br/completions-api/list-models). |
+| `max_tokens` | integer | sim | No mínimo 1. Limitado ao máximo de tokens de saída do modelo, e a 16.384 em uma requisição sem streaming. |
+| `messages` | array | sim | Mensagens da Anthropic. Veja [Mensagens e blocos de conteúdo](#mensagens-e-blocos-de-conteúdo). |
+| `system` | string \| array | não | Uma string, ou um array de blocos de texto. |
+| `tools` | array | não | Ferramentas personalizadas: `{ name, description, input_schema }`. Veja [Ferramentas](#ferramentas). |
+| `tool_choice` | object | não | `auto`, `any`, `tool` (com `name`) ou `none`. Veja [Ferramentas](#ferramentas). |
+| `temperature` | number | não | De 0 a 1. |
+| `top_p` | number | não | De 0 a 1. |
+| `stop_sequences` | array of strings | não | Até 4 sequências de no máximo 100 caracteres cada. |
+| `stream` | boolean | não | O padrão é `false`. Veja [Streaming](#streaming). |
+| `thinking` | object | não | Extended thinking. O FluxPrompt repassa apenas `type` e `budget_tokens`. |
+| `cache_control` | object | não | Um marcador de cache de prompt para a requisição. Veja [Cache de prompt](#cache-de-prompt). |
+| `metadata` | object | não | O FluxPrompt lê `metadata.user_id` e o repassa junto com a requisição. |
+| `context_management` | object | não | Edições de gerenciamento de contexto, repassadas junto com a requisição. |
+
+Campos que não estão nesta tabela, como `top_k`, são ignorados.
+
+### Mensagens e blocos de conteúdo
+
+Cada mensagem tem um `role` e um `content`. O `content` é uma string ou um array de blocos. `role` é `user`, `assistant` ou `system`; uma mensagem `system` dentro de `messages` é tratada como o campo `system`.
+
+| Role | Blocos suportados | Observações |
+| --- | --- | --- |
+| `user` | `text`, `image`, `tool_result` | Um bloco `image` tem uma origem `base64` (com `media_type` e `data`) ou uma origem `url`. |
+| `assistant` | `text`, `tool_use` | Blocos `thinking` e `redacted_thinking` são aceitos e ignorados. |
+
+- Qualquer outro tipo de bloco devolve `400` com o tipo de erro da Anthropic `invalid_request_error` e uma mensagem como `unsupported user content block 'document'`.
+- Um bloco `tool_result` responde ao bloco `tool_use` de mesmo id. O `content` é uma string ou um array de blocos de texto. Quando `is_error` é `true`, o FluxPrompt prefixa o resultado com `Error: `.
+- As imagens seguem as mesmas regras de [Chat completions](/main-api/specific-features/pt-br/completions-api/chat-completions#partes-de-conteúdo): uma URL `https` ou uma imagem base64 de no máximo 20 MB, em uma mensagem do usuário, em um modelo que aceita imagens.
+- Os [limites de Chat completions](/main-api/specific-features/pt-br/completions-api/chat-completions#limites) se aplicam à requisição traduzida. Cada bloco `tool_result` conta como uma mensagem própria.
+
+### Ferramentas
+
+- Só ferramentas personalizadas são suportadas. Uma ferramenta com `type` diferente de `custom` (por exemplo, uma ferramenta de servidor) devolve `400` com `tool type 'X' is not supported`.
+- `tool_choice.type` é mapeado assim: `auto` para `auto`, `any` para `required`, `none` para `none`, e `tool` com um `name` para essa ferramenta nomeada.
+- `disable_parallel_tool_use` em `tool_choice` desativa as chamadas de ferramenta em paralelo.
+- O modelo precisa suportar chamada de ferramentas; caso contrário, a requisição falha com `400 model_not_tool_capable`.
+
+### Cache de prompt
+
+Adicione `cache_control` no nível superior da requisição, em um bloco de texto de `system`, em um bloco de conteúdo ou em uma ferramenta. As regras são as mesmas de [Cache de prompt](/main-api/specific-features/pt-br/completions-api/chat-completions#cache-de-prompt) em Chat completions:
+
+- `type` é `ephemeral`, e `ttl` é `5m` ou omitido. Um TTL de `1h` devolve `400`.
+- Os modelos da Anthropic aceitam no máximo quatro marcadores de cache.
+- O FluxPrompt escolhe a chave de sessão de cache a partir do header `x-session-id` ou `x-claude-code-session-id`. Quando você não envia nenhum dos dois, o FluxPrompt deriva uma a partir da sua conta, da primeira mensagem de sistema, da primeira mensagem do usuário e dos nomes das ferramentas.
+
+### Exemplo
+
+<CodeGroup>
+
+```bash cURL
+curl -X POST "https://api.fluxprompt.ai/v1/messages" \
+  -H "x-api-key: <your-api-key>" \
+  -H "content-type: application/json" \
+  -d '{
+    "model": "claude-sonnet-4-6",
+    "max_tokens": 256,
+    "system": "You are concise.",
+    "messages": [
+      { "role": "user", "content": "Summarize the theory of relativity in one sentence." }
+    ]
+  }'
+```
+
+```json Tool use request
+{
+  "model": "claude-sonnet-4-6",
+  "max_tokens": 1024,
+  "tools": [
+    {
+      "name": "get_weather",
+      "description": "Get the current weather for a city.",
+      "input_schema": {
+        "type": "object",
+        "properties": { "city": { "type": "string" } },
+        "required": ["city"]
+      }
+    }
+  ],
+  "messages": [
+    { "role": "user", "content": "What is the weather in Lisbon?" }
+  ]
+}
+```
+
+</CodeGroup>
+
+## Resposta
+
+Em caso de sucesso, devolve um objeto `message` da Anthropic.
+
+```json
+{
+  "id": "msg_1718600000123",
+  "type": "message",
+  "role": "assistant",
+  "model": "claude-sonnet-4-6",
+  "content": [
+    { "type": "text", "text": "Spacetime tells matter how to move, and matter tells spacetime how to curve." }
+  ],
+  "stop_reason": "end_turn",
+  "stop_sequence": null,
+  "usage": {
+    "input_tokens": 28,
+    "output_tokens": 16
+  }
+}
+```
+
+### Campos da resposta
+
+<ResponseField name="id" type="string">
+  O identificador da mensagem, com o prefixo `msg_`.
+</ResponseField>
+
+<ResponseField name="content" type="array">
+  Os blocos de saída. Um bloco `text` traz o texto gerado, e um bloco `tool_use` (`id`, `name`, `input`) é devolvido para cada chamada de ferramenta. Blocos de thinking não são devolvidos.
+</ResponseField>
+
+<ResponseField name="stop_reason" type="string">
+  `end_turn` (fim natural), `max_tokens` (atingiu `max_tokens`) ou `tool_use` (o modelo chamou uma ferramenta). Uma resposta que contém um bloco `tool_use` sempre tem `stop_reason: "tool_use"`.
+</ResponseField>
+
+<ResponseField name="stop_sequence" type="null">
+  Sempre `null`.
+</ResponseField>
+
+<ResponseField name="usage" type="object">
+  `input_tokens` e `output_tokens`, mais os campos de cache abaixo quando o provedor informa atividade de cache.
+</ResponseField>
+
+### Uso do cache
+
+| Campo | Significado |
+| --- | --- |
+| `usage.input_tokens` | Tokens de entrada que não foram lidos do cache nem escritos nele. |
+| `usage.cache_read_input_tokens` | Tokens de entrada lidos do cache. Presente quando é maior que 0. |
+| `usage.cache_creation_input_tokens` | Tokens de entrada escritos no cache. |
+| `usage.cache_creation.ephemeral_5m_input_tokens` | Tokens de escrita no cache de 5 minutos. |
+| `usage.cache_creation.ephemeral_1h_input_tokens` | Tokens de escrita no cache de 1 hora. |
+
+<Warning>
+Em `/v1/messages`, `input_tokens` exclui os tokens em cache, como na API da Anthropic. Em `/v1/chat/completions`, `prompt_tokens` os inclui. Some os campos de cache a `input_tokens` para comparar os dois.
+</Warning>
+
+## Streaming
+
+Defina `stream: true` para receber server-sent events da Anthropic. A resposta é `200` com `Content-Type: text/event-stream`.
+
+| Evento | Quando |
+| --- | --- |
+| `message_start` | O stream abre. Carrega o envelope da mensagem, e `usage` com as contagens reais de tokens de entrada e de cache quando elas já são conhecidas nesse ponto. |
+| `ping` | A cada 15 segundos enquanto o stream está aberto. |
+| `content_block_start`, `content_block_delta`, `content_block_stop` | Uma vez para o bloco de texto (com deltas `text_delta`), depois uma vez para cada chamada de ferramenta. |
+| `message_delta` | O fim da mensagem. Carrega `stop_reason` e o `usage` final. |
+| `message_stop` | O stream terminou. |
+| `error` | Uma falha aconteceu depois de o stream abrir. |
+
+- O texto chega aos poucos como eventos `text_delta`.
+- Cada chamada de ferramenta chega como um bloco `tool_use` completo depois do texto. A sua entrada é enviada em um único evento `input_json_delta`, sem ser dividida em fragmentos.
+- O raciocínio não é transmitido no stream.
+
+```text Event stream
+event: message_start
+data: {"type":"message_start","message":{"id":"msg_1718600000123","type":"message","role":"assistant","model":"claude-sonnet-4-6","content":[],"stop_reason":null,"stop_sequence":null,"usage":{"input_tokens":0,"output_tokens":0}}}
+
+event: content_block_start
+data: {"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Spacetime tells matter how to move."}}
+
+event: content_block_stop
+data: {"type":"content_block_stop","index":0}
+
+event: message_delta
+data: {"type":"message_delta","delta":{"stop_reason":"end_turn","stop_sequence":null},"usage":{"input_tokens":28,"output_tokens":16}}
+
+event: message_stop
+data: {"type":"message_stop"}
+```
+
+As mesmas regras de tempo do [streaming de Chat completions](/main-api/specific-features/pt-br/completions-api/chat-completions#streaming) se aplicam. O stream abre na primeira saída ou depois de 10 segundos, uma falha antes de o stream abrir devolve um erro JSON comum, e uma requisição com streaming pode rodar por até 12 minutos.
+
+## Contar tokens
+
+`POST /v1/messages/count_tokens` devolve o número de tokens de entrada que uma requisição de Messages usaria, sem executar o modelo.
+
+O corpo é o mesmo de `POST /v1/messages`, sem `max_tokens` e `stream`.
+
+```bash cURL
+curl -X POST "https://api.fluxprompt.ai/v1/messages/count_tokens" \
+  -H "x-api-key: <your-api-key>" \
+  -H "content-type: application/json" \
+  -d '{
+    "model": "claude-sonnet-4-6",
+    "messages": [
+      { "role": "user", "content": "Summarize the theory of relativity in one sentence." }
+    ]
+  }'
+```
+
+```json Response
+{ "input_tokens": 14 }
+```
+
+Como o FluxPrompt conta:
+
+- Para modelos da Anthropic, Gemini, OpenAI, xAI e Moonshot, o FluxPrompt pede a contagem de tokens ao provedor.
+- Para outros modelos, para um id de modelo desconhecido, ou quando o provedor não responde em até 3 segundos ou falha, o FluxPrompt devolve uma estimativa local em vez de um erro. A estimativa tem uma margem de 15% a mais.
+- O FluxPrompt guarda em cache a resposta para requisições idênticas por 10 minutos.
+- Contar não executa o modelo, não cobra da sua conta e não cria um log de completion.
+
+<Info>
+Trate a contagem como uma estimativa para orçamento. O `usage` do próprio modelo na resposta final é a contagem oficial.
+</Info>
+
+## Erros
+
+Os erros usam o envelope da Anthropic:
+
+```json
+{
+  "type": "error",
+  "error": {
+    "type": "invalid_request_error",
+    "message": "Model 'gpt-unknown' not found."
+  }
+}
+```
+
+O `type` do erro segue o status HTTP:
+
+| HTTP | `error.type` | Causa |
+| --- | --- | --- |
+| `400` | `invalid_request_error` | Corpo inválido, modelo desconhecido, bloco não suportado, tipo de ferramenta não suportado, imagens ou ferramentas em um modelo que não as suporta, ou estouro de contexto. |
+| `401` | `authentication_error` | API key ausente ou inválida. |
+| `402` | `billing_error` | Sem assinatura ativa ou sem créditos restantes. |
+| `403` | `permission_error` | O modelo está desabilitado para a sua empresa ou o seu space. |
+| `404` | `not_found_error` | O recurso não foi encontrado. |
+| `413` | `request_too_large` | A requisição é grande demais. |
+| `429` | `rate_limit_error` | O provedor limitou a taxa da requisição. O header `retry-after` traz os segundos a esperar. |
+| `504` | `timeout_error` | A requisição excedeu o tempo limite. |
+| `529` | `overloaded_error` | O provedor está sobrecarregado. |
+| outro | `api_error` | Um erro inesperado. |
+
+Um prompt que passa da janela de contexto do modelo devolve `400` com uma mensagem como `prompt is too long: 215000 tokens > 200000 maximum`, no mesmo texto da Anthropic.
+
+Para as causas detalhadas de cada `400`, veja a [tabela de erros de Chat completions](/main-api/specific-features/pt-br/completions-api/chat-completions#erros). O envelope da Anthropic carrega a mensagem e o tipo, mas não o `code` da OpenAI.
+
+## Próximos passos
+
+<CardGroup cols={2}>
+  <Card title="Chat completions" icon="message-square" href="/main-api/specific-features/pt-br/completions-api/chat-completions">
+    O endpoint compatível com a OpenAI, com os limites completos e a tabela de erros.
+  </Card>
+  <Card title="Listar modelos" icon="list" href="/main-api/specific-features/pt-br/completions-api/list-models">
+    Encontre os ids dos modelos, os tamanhos de contexto e o suporte a cache de prompt.
+  </Card>
+</CardGroup>

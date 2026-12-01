@@ -1,0 +1,304 @@
+---
+title: "Integração com o ClickUp"
+description: "Leia tarefas, listas, spaces e comentários do ClickUp a partir de um flow, e crie ou atualize tarefas e comentários."
+---
+
+## Visão geral
+
+A integração com o ClickUp conecta um workspace do ClickUp a um flow para que você leia itens de trabalho no modo pull e os escreva no modo push. Você a conecta uma vez — pelo app OAuth do FluxPrompt, por um token de API pessoal ou pelo seu próprio app OAuth — e depois navega pela hierarquia do workspace com listas que carregam ao vivo da sua conta.
+
+| Propriedade | Valor |
+|---|---|
+| ID da integração | `clickup` |
+| Categoria | Produtividade, gestão de projetos |
+| Autenticação | OAuth2 (o app do FluxPrompt ou o seu), ou um token de API pessoal |
+| Suporte a pull | Sim — tarefas, uma única tarefa, spaces, listas, comentários |
+| Suporte a push | Sim — criar tarefa, atualizar tarefa, adicionar comentário |
+| Compartilhamento | Sim — colegas executam a sua conexão sem ver o token |
+
+| Recurso | Modo | Descrição |
+|---|---|---|
+| Ler tarefas | Pull | Lista as tarefas de uma List com filtros de status, responsável, data e ordenação |
+| Ler uma tarefa | Pull | Busca uma única tarefa pelo id, opcionalmente com as subtarefas |
+| Ler spaces | Pull | Lista os spaces de um workspace |
+| Ler listas | Pull | Lista as Lists de um space ou de uma pasta |
+| Ler comentários | Pull | Busca os comentários de uma tarefa |
+| Criar tarefa | Push | Cria uma tarefa em uma List, opcionalmente como subtarefa |
+| Atualizar tarefa | Push | Altera o nome, a descrição, o status, a prioridade ou o prazo de uma tarefa |
+| Adicionar comentário | Push | Posta um comentário em uma tarefa, opcionalmente notificando os responsáveis |
+
+## Como funciona por dentro
+
+### Mecânica do OAuth
+
+A conexão usa um fluxo OAuth2 padrão de authorization code. Quando você o inicia, o FluxPrompt monta uma URL de instalação contra `https://app.clickup.com/api` com um `client_id`, uma `redirect_uri` apontando para o callback `/clickup` do FluxPrompt e um valor de `state` de uso único. O state é emitido e guardado no servidor, vinculado à sua conta e a este provedor, e expira em dez minutos — um callback com qualquer outro valor é rejeitado antes de qualquer token ser solicitado. Note que não há parâmetro `scope`: o ClickUp não tem escopos.
+
+O `client_id` usado é a única diferença entre os dois métodos OAuth. O app do FluxPrompt o lê da configuração do servidor; o seu próprio app o fornece no momento da conexão, e o client secret dele viaja dentro desse state guardado no servidor, e não pelo seu navegador.
+
+Depois que você aprova o acesso, o ClickUp redireciona de volta com um código, que o FluxPrompt troca por um token. Diferente do Notion, as credenciais vão no corpo da requisição, e não em um header HTTP Basic:
+
+```http
+POST https://api.clickup.com/api/v2/oauth/token
+Content-Type: application/json
+
+{ "client_id": "<id>", "client_secret": "<secret>", "code": "<code>" }
+```
+
+A resposta traz um `access_token`. Em seguida, o FluxPrompt chama `GET /user` e `GET /team` para registrar quem você é e quais workspaces você alcança: o id da conta no provedor é o seu id de usuário do ClickUp (com fallback para o id do primeiro workspace), e os metadados da conexão guardam o seu nome de usuário, o e-mail e a lista de workspaces.
+
+<Note>
+**Os tokens de acesso do ClickUp não expiram.** Na prática, não há fluxo de renovação — o caminho de renovação apenas revalida o token armazenado contra `GET /user` e o devolve sem alteração. Se um token for revogado no lado do ClickUp, reconecte a integração; nada consegue renová-lo automaticamente.
+</Note>
+
+### Acesso à API
+
+Todas as chamadas vão para `https://api.clickup.com/api/v2` com timeout de 20 segundos. O header `Authorization` depende de como a conexão foi feita: um token de acesso OAuth — de qualquer um dos apps — é enviado como `Bearer <token>`, enquanto um token de API pessoal é enviado como o valor `pk_…` puro, que é a forma que o ClickUp documenta para ele. As respostas são verificadas explicitamente, e uma falha traz a própria mensagem `err` do ClickUp junto com o código de erro `ECODE`, então uma mensagem como `Team not authorized (OAUTH_027)` chega intacta até você, e não como uma falha genérica.
+
+### A hierarquia do workspace
+
+Cada lista depois da primeira é filtrada pela de cima, espelhando a organização do próprio ClickUp:
+
+```
+Workspace  →  Space  →  Folder (optional)  →  List  →  Status
+                                     ↘ Assignees come from the Workspace
+```
+
+Escolher um Workspace carrega os Spaces dele; escolher um Space carrega as Folders dele e, se você pular a Folder, as Lists daquele Space diretamente; escolher uma List carrega os status dessa List. Os Assignees vêm dos membros do Workspace escolhido.
+
+<Tip>
+A etapa da Folder é de fato opcional. O ClickUp permite que Lists fiquem diretamente sob um Space; então, se a sua List não estiver dentro de uma Folder, deixe Folder vazio e a lista de Lists vai ler do Space.
+</Tip>
+
+### Como o pull funciona
+
+| Tipo de objeto | Chamada no ClickUp | Exige | Observações |
+|---|---|---|---|
+| Tasks | `GET /list/{listId}/task` | List | Os filtros viram parâmetros de consulta. Paginado com um `page` iniciado em 0; o tamanho da página é o padrão do próprio ClickUp e não é configurável aqui. |
+| Task (by id) | `GET /task/{taskId}` | Task ID | Opcionalmente solicita as subtarefas. |
+| Spaces | `GET /team/{teamId}/space?archived=false` | Workspace | Spaces arquivados ficam de fora. |
+| Lists | `GET /folder/{folderId}/list` ou `GET /space/{spaceId}/list` | Space ou Folder | Usa a Folder quando uma é escolhida; caso contrário, o Space. |
+| Comments | `GET /task/{taskId}/comment` | Task ID | |
+
+Para tarefas, os filtros são mapeados assim: status e responsáveis são enviados como parâmetros de array indexados (`statuses[0]`, `assignees[0]`, …), os limites de data de criação viram `date_created_gt` / `date_created_lt` em milissegundos de epoch, e os toggles viram `include_closed`, `subtasks` e `archived`.
+
+### Como o push funciona
+
+| Ação | Chamada no ClickUp | Exige | Observações |
+|---|---|---|---|
+| Create task | `POST /list/{listId}/task` | List, nome da tarefa | Retorna o id, a url e o nome da nova tarefa. |
+| Update task | `PUT /task/{taskId}` | Task ID | Só os campos que você preenche são enviados, então um campo em branco mantém o valor atual. |
+| Add comment | `POST /task/{taskId}/comment` | Task ID, texto do comentário | Opcionalmente notifica todos os responsáveis. |
+
+O corpo da tarefa é montado do mesmo jeito para criar e atualizar: o nome usa a saída do nó conectado como fallback se você deixar o campo vazio, a descrição aceita o campo Description ou o conteúdo vindo de cima, a prioridade é enviada na escala numérica do ClickUp, e um prazo é convertido para milissegundos de epoch e marcado como sensível ao horário.
+
+| Prioridade | Valor enviado |
+|---|---|
+| Urgent | 1 |
+| High | 2 |
+| Normal | 3 |
+| Low | 4 |
+
+### Armazenamento de credenciais
+
+A conexão fica na tabela `user_integrations`, criptografada em repouso, e registra qual tipo de credencial guarda, para que o servidor saiba como se autenticar com ela. Nada que um flow consiga ler contém uma credencial.
+
+O app do próprio FluxPrompt mantém `CLICKUP_CLIENT_ID` e `CLICKUP_CLIENT_SECRET` como variáveis de ambiente do servidor, nunca expostas ao flow. Um token de API pessoal é armazenado como credencial criptografada. O client id e o secret do seu próprio app são armazenados do mesmo jeito, junto com o token de acesso que produziram — guardados para que a conexão possa ser restabelecida, e não para autenticar chamadas individuais.
+
+## Pré-requisitos e credenciais
+
+O ClickUp pode ser conectado de três formas. O card de conexão mostra a escolha, e todo método produz uma conexão que se comporta de forma idêntica depois de criada — as mesmas listas, as mesmas ações de pull e push.
+
+| Método | O que você fornece | Quando usar |
+|---|---|---|
+| **FluxPrompt app** | Nada | O padrão. Um clique, nada a criar no ClickUp. |
+| **Personal API token** | Um token pessoal das configurações do ClickUp | Você quer uma credencial que você mesmo pode revogar, ou o app do FluxPrompt não está disponível no seu ambiente. |
+| **Your own OAuth app** | O client id e o secret de um app OAuth que você registrou no ClickUp | Você quer que a tela de consentimento, a trilha de auditoria e a revogação pertençam a um app da sua organização. |
+
+Seja qual for a escolha, você também precisa de permissão suficiente no próprio ClickUp: a conta por trás da credencial precisa enxergar os Spaces e as Lists que você pretende ler, e conseguir criar ou editar tarefas nas Lists em que pretende escrever. Um token nunca alcança mais do que o dono dele alcança.
+
+<Note>
+  O ClickUp não tem escopos OAuth e os tokens de acesso dele não expiram. Não há nada a delimitar no momento da conexão — quem autoriza decide o alcance escolhendo quais Workspaces aprovar — e não há renovação automática. Se um token for revogado no ClickUp, a conexão precisa ser restabelecida.
+</Note>
+
+## Conectando no FluxPrompt
+
+<Steps>
+  <Step title="Abra o card de conexão do ClickUp">
+    Adicione um nó **Third Party Integration** (tipo de nó `thirdPartyIntegration`) ao seu flow, abra o painel dele e selecione **ClickUp** na lista de provedores.
+  </Step>
+  <Step title="Escolha como conectar">
+    Escolha um dos três métodos. O **FluxPrompt app** não precisa de nada seu; os outros dois estão descritos abaixo.
+  </Step>
+  <Step title="Autorize, ou cole a sua credencial">
+    **FluxPrompt app** e **Your own OAuth app** abrem uma janela de autorização do ClickUp — escolha quais Workspaces aprovar e confirme. **Personal API token** valida o token contra o ClickUp na hora e avisa na mesma hora se ele for inválido.
+  </Step>
+  <Step title="Navegue até uma List">
+    De volta ao nó, selecione primeiro o **Workspace** — as listas de Space, Folder e List vão sendo preenchidas conforme você avança, e Status e Assignees só carregam depois que uma List e um Workspace são escolhidos.
+  </Step>
+</Steps>
+
+### Conectando com um token de API pessoal
+
+<Steps>
+  <Step title="Copie o token no ClickUp">
+    No ClickUp, abra o seu avatar, depois **Settings**, depois **Apps**. Copie o token de API pessoal — ele começa com `pk_`.
+  </Step>
+  <Step title="Cole-o no card de conexão">
+    Escolha **Personal API token**, cole o valor, dê um nome à conexão e salve.
+  </Step>
+</Steps>
+
+Um token pessoal age como você, com tudo o que a sua conta alcança, e não expira até você gerá-lo de novo no ClickUp. Gerar de novo invalida a conexão.
+
+### Conectando com o seu próprio app OAuth
+
+<Steps>
+  <Step title="Crie o app no ClickUp">
+    No ClickUp, abra o seu avatar, depois **Settings**, depois **Apps**, e crie um app. Registre a redirect URL exatamente como aparece no card de conexão, sem barra final — o card mostra a URL do ambiente em que você está, e o ClickUp compara caractere por caractere.
+  </Step>
+  <Step title="Cole o client id e o secret">
+    Escolha **Your own OAuth app** no card de conexão, cole os dois valores e salve. Abre-se uma janela de autorização do ClickUp contra o seu app.
+  </Step>
+  <Step title="Aprove os workspaces">
+    Escolha quais Workspaces o app pode acessar e confirme.
+  </Step>
+</Steps>
+
+Se a janela de autorização mostrar um erro do ClickUp depois que você aprovar, a redirect URL registrada no seu app não bate com a do card. Essa é a única coisa que costuma dar errado nesta etapa.
+
+## Referência de pull
+
+### Tarefas
+
+| Campo | Tipo | Obrigatório | Descrição |
+|---|---|---|---|
+| Workspace | Seleção (dinâmica, pesquisável) | Sim | O workspace do ClickUp de onde ler. |
+| Space | Seleção (dinâmica, pesquisável) | Não | Filtra as listas de Folder e List. |
+| Folder | Seleção (dinâmica, pesquisável) | Não | Opcional. Pule para Lists que ficam diretamente sob um Space. |
+| List | Seleção (dinâmica, pesquisável) | **Sim** | A List cujas tarefas serão lidas. |
+| Status | Seleção múltipla (dinâmica) | Não | Carrega os status da List escolhida. Vazio significa qualquer status. |
+| Assignees | Seleção múltipla (dinâmica) | Não | Carrega os membros do workspace. Vazio significa qualquer responsável. |
+| Include closed | Toggle | Não | Desligado por padrão. |
+| Include subtasks | Toggle | Não | Desligado por padrão. |
+| Order by | Seleção | Não | Created, Updated, Due date ou ID. Padrão Created. |
+| Created from | Data | Não | Limite inferior da data de criação. |
+| Created to | Data | Não | Limite superior da data de criação. |
+
+<Note>
+**Created from** e **Created to** hoje aparecem como campos de texto simples, e não como seletores de data. Digite uma data sem ambiguidade — `2026-07-31`, ou um timestamp ISO completo — e ela é interpretada e enviada como limite em epoch. Um valor que não pode ser interpretado é ignorado em vez de reportado, então confira o formato se um filtro de data parecer não ter efeito.
+</Note>
+
+### Tarefa (por id)
+
+| Campo | Tipo | Obrigatório | Descrição |
+|---|---|---|---|
+| Task ID | Texto (aceita uma conexão) | Sim | O id da tarefa no ClickUp. Pode vir de um nó anterior. |
+| Include subtasks | Toggle | Não | Desligado por padrão. |
+
+### Spaces
+
+| Campo | Tipo | Obrigatório | Descrição |
+|---|---|---|---|
+| Workspace | Seleção (dinâmica, pesquisável) | Sim | O workspace cujos spaces serão listados. |
+
+### Listas
+
+| Campo | Tipo | Obrigatório | Descrição |
+|---|---|---|---|
+| Workspace | Seleção (dinâmica, pesquisável) | Sim | O workspace de onde ler. |
+| Space | Seleção (dinâmica, pesquisável) | Não* | O space cujas Lists serão retornadas. |
+| Folder | Seleção (dinâmica, pesquisável) | Não* | Restringe às Lists de uma única pasta. |
+
+\* Space ou Folder é obrigatório — sem nenhum dos dois, o nó falha pedindo um space ou uma pasta.
+
+### Comentários
+
+| Campo | Tipo | Obrigatório | Descrição |
+|---|---|---|---|
+| Task ID | Texto (aceita uma conexão) | Sim | A tarefa cujos comentários serão lidos. |
+
+## Referência de push
+
+### Criar tarefa
+
+| Campo | Tipo | Obrigatório | Descrição |
+|---|---|---|---|
+| Workspace / Space / Folder | Seleção (dinâmica, pesquisável) | Workspace sim | Navegue até a List de destino. |
+| List | Seleção (dinâmica, pesquisável) | **Sim** | Onde a tarefa é criada. |
+| Task name | Texto (aceita uma conexão) | Sim* | O título da tarefa. |
+| Description | Área de texto (aceita uma conexão) | Não | Descrição da tarefa. |
+| Status | Seleção (dinâmica) | Não | Usa como padrão o status padrão da própria List. |
+| Priority | Seleção | Não | Urgent, High, Normal ou Low. |
+| Assignees | Seleção múltipla (dinâmica) | Não | Membros do workspace. |
+| Due date | Data e hora | Não | Enviado como prazo sensível ao horário. |
+| Tags | Texto | Não | Nomes de tags separados por vírgula. |
+| Parent task ID | Texto | Não | Cria a tarefa como subtarefa desta tarefa. |
+
+\* Se o campo estiver vazio, a saída do nó conectado é usada como nome. Sem nenhum dos dois, o nó falha pedindo um nome de tarefa.
+
+### Atualizar tarefa
+
+| Campo | Tipo | Obrigatório | Descrição |
+|---|---|---|---|
+| Task ID | Texto (aceita uma conexão) | Sim | A tarefa a atualizar. |
+| New task name | Texto (aceita uma conexão) | Não | Deixe vazio para manter o nome atual. |
+| Description | Área de texto (aceita uma conexão) | Não | Deixe vazio para manter a descrição atual. |
+| Status | Texto | Não | O nome do status, digitado exatamente como aparece no ClickUp. |
+| Priority | Seleção | Não | Deixe vazio para manter a prioridade atual. |
+| Due date | Data e hora | Não | Deixe vazio para manter o prazo atual. |
+
+<Tip>
+A atualização envia só os campos que você preenche, então é seguro usá-la como um patch pontual — definir só o status não apaga a descrição.
+</Tip>
+
+### Adicionar comentário
+
+| Campo | Tipo | Obrigatório | Descrição |
+|---|---|---|---|
+| Task ID | Texto (aceita uma conexão) | Sim | A tarefa a comentar. |
+| Comment | Área de texto (aceita uma conexão) | Sim* | O corpo do comentário. |
+| Notify all assignees | Toggle | Não | Desligado por padrão. |
+
+\* Usa a saída do nó conectado como fallback quando o campo está vazio.
+
+## Exemplo: transformar um resumo em uma tarefa do ClickUp
+
+Um formato comum é *analisar algo → registrar*. Aponte um nó de geração de texto para o que precisa de triagem, ligue a saída dele ao ponto de conexão **Task name** ou **Description** do nó do ClickUp e escolha **Create task**.
+
+Como os dois campos usam a saída de cima como fallback, você pode deixar vazio aquele que quer preencher e deixar o nó conectado preenchê-lo. Alimente **Description** com o modelo e digite um **Task name** fixo quando quiser que toda execução registre sob o mesmo título, ou faça o contrário quando o título precisar ser gerado.
+
+## Solução de problemas
+
+<Accordion title="A lista de Space, List, Status ou Assignees está vazia">
+Essas listas são filtradas pelo nível acima delas. Selecione primeiro o **Workspace**, depois o Space; Status só carrega depois que uma List é escolhida, e Assignees só depois que um Workspace é escolhido.
+
+Se a sua List não estiver dentro de uma Folder, deixe **Folder** vazio — a lista de Lists passa a ler diretamente do Space.
+</Accordion>
+
+<Accordion title="Uma chamada falha com um código de erro OAUTH">
+O código de erro do ClickUp vem na mensagem. `OAUTH_027` e os códigos vizinhos geralmente significam que o token não alcança aquele workspace: ou ele foi autorizado para outro workspace, ou o seu acesso no ClickUp mudou depois da conexão. Reconecte a integração e autorize o workspace de que você realmente precisa.
+</Accordion>
+
+<Accordion title="Conectar com o seu próprio app OAuth falha depois que você aprova">
+A redirect URL registrada no seu app do ClickUp não bate com a que o FluxPrompt envia. Compare caractere por caractere com a URL mostrada no card de conexão: `https` em vez de `http`, sem barra final, e o ambiente que você está de fato usando no hostname. O ClickUp compara a string inteira, e só falha neste ponto — depois da aprovação, antes de qualquer código ser emitido.
+</Accordion>
+
+<Accordion title="Um token de API pessoal é rejeitado no momento da conexão">
+O token é validado contra o ClickUp antes de ser armazenado, então a mensagem que você vê é do próprio ClickUp. Copie o token de novo pelo seu avatar, depois **Settings**, depois **Apps** — gerá-lo de novo lá invalida o valor anterior, inclusive em qualquer conexão que ainda o use.
+</Accordion>
+
+<Accordion title="Criar uma tarefa falha pedindo um nome de tarefa">
+Digite um **Task name** ou conecte um nó cuja saída possa servir de nome. O nome só usa a saída de cima como fallback quando o campo fica vazio — e, se os dois estiverem vazios, o nó para antes de chamar o ClickUp.
+</Accordion>
+
+<Accordion title="Atualizar uma tarefa não mudou o status">
+O status na atualização é um campo de texto livre, e não uma lista, e o ClickUp o compara com os nomes de status configurados na List. Digite exatamente como aparece no ClickUp, incluindo maiúsculas e espaços.
+</Accordion>
+
+<Accordion title="Um filtro de data parece ser ignorado">
+**Created from** e **Created to** são interpretados de forma tolerante e descartados em silêncio quando não podem ser interpretados. Use `YYYY-MM-DD` ou um timestamp ISO completo.
+</Accordion>
+
+<Accordion title="Faltam tarefas em um pull">
+Por padrão, tarefas fechadas e subtarefas ficam de fora. Ligue **Include closed** e **Include subtasks** conforme necessário. Os resultados também são paginados a partir de um parâmetro `page` iniciado em 0, com o tamanho de página padrão do ClickUp, então uma List grande precisa de mais de uma execução para ser percorrida por inteiro.
+</Accordion>

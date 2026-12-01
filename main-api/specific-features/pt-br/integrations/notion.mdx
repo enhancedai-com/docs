@@ -1,0 +1,220 @@
+---
+title: "Integração com o Notion"
+description: "Leia e escreva páginas e bancos de dados do Notion a partir dos seus flows usando pull e push."
+---
+
+## Visão geral
+
+A integração com o Notion conecta o seu workspace do Notion a um flow para que você leia conteúdo no modo pull e escreva conteúdo no modo push. Você a autoriza uma vez por OAuth e depois seleciona quais páginas e bancos de dados a integração pode ver.
+
+| Propriedade | Valor |
+|---|---|
+| ID da integração | `notion` |
+| Categoria | Produtividade, conteúdo |
+| Autenticação | OAuth2 |
+| Suporte a pull | Sim — páginas, registros de banco de dados, blocos |
+| Suporte a push | Sim — criar páginas, atualizar propriedades, acrescentar conteúdo, criar e atualizar registros de banco de dados |
+| Compartilhamento | Sim — você escolhe as páginas e os bancos de dados durante o consentimento |
+
+## Como funciona por dentro
+
+### Mecânica do OAuth
+
+A conexão usa um fluxo OAuth2 de authorization code de verdade. Quando você inicia a conexão, o FluxPrompt monta uma URL de instalação contra `https://api.notion.com/v1/oauth/authorize` com `owner=user`, o `client_id` do servidor, uma `redirect_uri` apontando de volta para o callback `/notion` do FluxPrompt e um valor de `state` que codifica o seu ID de usuário em base64url.
+
+Depois que você aprova o acesso, o Notion redireciona de volta com um código. O FluxPrompt o troca com um `POST` para `https://api.notion.com/v1/oauth/token` usando autenticação HTTP Basic, em que as credenciais são o par `clientId:clientSecret` codificado em base64, e o header `Notion-Version: 2022-06-28`.
+
+```http
+POST https://api.notion.com/v1/oauth/token
+Authorization: Basic base64(clientId:clientSecret)
+Notion-Version: 2022-06-28
+Content-Type: application/json
+
+{ "grant_type": "authorization_code", "code": "<code>", "redirect_uri": "<base>/notion" }
+```
+
+A resposta traz um `access_token`, um `refresh_token` opcional e o ID do workspace, que é armazenado como o ID da conta no provedor. A renovação de token é suportada, então a conexão continua funcionando sem você precisar autorizar de novo.
+
+### Acesso à API do Notion
+
+Todas as chamadas vão para a API do Notion em `https://api.notion.com` com o header `Notion-Version: 2022-06-28` e um token de acesso `Bearer`. As respostas são verificadas quanto a `object === 'error'` para que as falhas apareçam com clareza. Os IDs de objeto têm os hífens removidos antes de serem enviados para a API.
+
+### Como o pull funciona
+
+| Tipo de objeto | Chamada no Notion | Observações |
+|---|---|---|
+| Pages | `POST /v1/search` com `filter.object = page` | `page_size` entre 1 e 100 (padrão 20), `query` opcional. Mapeia cada resultado para `{ id, title, url, created_time, last_edited_time, properties }`. |
+| Database records | `POST /v1/databases/{id}/query` | Exige um banco de dados. Um construtor de filtros estruturado gera o payload de `filter` do Notion, com ordenação opcional. |
+| Blocks | `GET /v1/blocks/{id}/children` (paginado) | Busca até `ceil(limit / pageSize)` páginas e retorna `{ blocks, markdown }`. |
+
+Para blocos, a saída em markdown é gerada para blocos de parágrafo, título, lista com marcadores, lista numerada, to-do e código.
+
+O construtor de filtros do banco de dados converte um filtro estruturado em um filtro do Notion. Ele aceita agrupamento `and`/`or` e condições por tipo para propriedades `checkbox`, `date`, `rich_text`, `number`, `select`, `multi_select` e `status`.
+
+### Como o push funciona
+
+| Ação | Chamada no Notion | Observações |
+|---|---|---|
+| Create page | `POST /v1/pages` | O pai é extraído de um valor `database:<id>` ou `page:<id>`. Se houver conteúdo, o markdown é convertido em blocos e adicionado via `PATCH /v1/blocks/{pageId}/children`. |
+| Update page properties | `PATCH /v1/pages/{id}` | Atualiza o título e as propriedades mapeadas. |
+| Append content | `PATCH /v1/blocks/{pageId}/children` | O markdown é convertido em blocos e acrescentado. |
+| Create database record | `POST /v1/pages` com um pai `database_id` | Busca o schema do banco de dados para localizar a propriedade de título e depois mapeia as propriedades informadas. |
+| Update database record | `PATCH /v1/pages/{recordId}` | Atualiza as propriedades mapeadas. Exige um conjunto de propriedades não vazio. |
+
+O markdown é convertido em blocos do Notion em criações, acréscimos e gravações de conteúdo, e os blocos do Notion são convertidos de volta em markdown nos pulls de blocos.
+
+### Armazenamento de credenciais
+
+As credenciais ficam na tabela `user_integrations` como um registro OAuth e são criptografadas em repouso. O servidor guarda `NOTION_CLIENT_ID` e `NOTION_CLIENT_SECRET` como variáveis de ambiente; elas nunca são expostas ao flow.
+
+## Pré-requisitos e credenciais
+
+Esta integração usa OAuth de um clique, então não há API keys manuais nem campos de autenticação a preencher. O client ID e o secret ficam no servidor.
+
+Na tela de consentimento do Notion, você precisa selecionar explicitamente quais páginas e bancos de dados compartilhar com a integração.
+
+<Warning>
+O conteúdo que você não compartilhar durante o consentimento fica invisível para a integração. Pulls e pushes só alcançam as páginas e os bancos de dados que você selecionou.
+</Warning>
+
+Você pode ajustar o conteúdo compartilhado depois em **Settings → Connections**, dentro do Notion.
+
+## Conectando no FluxPrompt
+
+<Steps>
+  <Step title="Abra o card de conexão do Notion">
+    Adicione um nó do Notion ao seu flow e abra o painel dele. O card de conexão mostra o estado atual da conexão.
+  </Step>
+  <Step title="Inicie o fluxo OAuth">
+    Selecione conectar. Um popup OAuth do Notion abre.
+  </Step>
+  <Step title="Selecione as páginas e os bancos de dados a compartilhar">
+    Na tela de consentimento, escolha as páginas e os bancos de dados que a integração pode acessar e aprove.
+  </Step>
+  <Step title="Confirme a conexão">
+    O popup fecha e o card de conexão mostra o seu workspace conectado. Você pode desconectar pelo mesmo card.
+  </Step>
+</Steps>
+
+## Referência de pull
+
+### Páginas
+
+Busca entre as páginas que você compartilhou.
+
+| Campo | Tipo | Obrigatório | Descrição |
+|---|---|---|---|
+| Search query | Texto | Não | Busca em texto livre nas páginas compartilhadas. |
+| Limit | Número | Não | Padrão 20. Máximo 100. |
+
+### Registros de banco de dados
+
+Consulta um banco de dados compartilhado e retorna as linhas dele.
+
+| Campo | Tipo | Obrigatório | Descrição |
+|---|---|---|---|
+| Database | Seleção (dinâmica, pesquisável) | Sim | O banco de dados a consultar. |
+| Sort property | Seleção (dinâmica, pesquisável) | Não | Uma propriedade para ordenar, do schema do banco de dados. |
+| Sort direction | Seleção | Não | Ascending ou Descending. Padrão descendente. |
+| Limit | Número | Não | Padrão 20. |
+
+Um construtor de filtros adiciona um valor `notionFilter` a este tipo de objeto. Ele não é um campo simples; veja o construtor de filtros abaixo.
+
+<Accordion title="Construtor de filtros (registros de banco de dados)">
+O construtor de filtros carrega o schema do banco de dados e permite adicionar e remover linhas de condição. Os operadores dependem do tipo da propriedade:
+
+| Tipo de propriedade | Operadores |
+|---|---|
+| Checkbox | equals, does not equal |
+| Date | after, before, on or after, on or before, is empty, is not empty |
+| Rich text | contains |
+| Number | equals, greater than, less than |
+| Select, multi-select | equals, contains |
+| Status | equals, does not equal, is empty, is not empty |
+
+Uma única linha gera uma condição. Várias linhas geram um grupo `{ and: [...] }`.
+</Accordion>
+
+### Blocos (conteúdo da página)
+
+Busca os blocos de conteúdo de uma única página, retornados como blocos mais markdown.
+
+| Campo | Tipo | Obrigatório | Descrição |
+|---|---|---|---|
+| Page | Seleção (dinâmica, pesquisável) | Sim | A página cujo conteúdo será buscado. |
+| Limit | Número | Não | Padrão 20. |
+
+## Referência de push
+
+### Criar página
+
+| Campo | Tipo | Obrigatório | Descrição |
+|---|---|---|---|
+| Parent | Seleção (dinâmica, pesquisável) | Sim | Busque páginas ou bancos de dados para usar como pai. |
+| Title | Texto | Sim | O título da nova página. |
+| Content | Área de texto | Não | Markdown ou texto simples, convertido em blocos do Notion. |
+
+### Atualizar propriedades da página
+
+| Campo | Tipo | Obrigatório | Descrição |
+|---|---|---|---|
+| Page | Seleção (dinâmica, pesquisável) | Sim | A página a atualizar. |
+| Title | Texto | Não | Novo título (opcional). |
+
+Edições de propriedades além do título são feitas pelo editor de propriedades.
+
+### Acrescentar conteúdo
+
+| Campo | Tipo | Obrigatório | Descrição |
+|---|---|---|---|
+| Page | Seleção (dinâmica, pesquisável) | Sim | A página em que o conteúdo será acrescentado. |
+| Content | Área de texto | Sim | Markdown ou texto simples, acrescentado como novos blocos. |
+
+### Criar registro de banco de dados
+
+| Campo | Tipo | Obrigatório | Descrição |
+|---|---|---|---|
+| Database | Seleção (dinâmica, pesquisável) | Sim | Busque bancos de dados para inserir uma linha. |
+
+Os valores do registro são definidos com o editor de propriedades (`notionProperties`). Veja o editor de propriedades abaixo.
+
+### Atualizar registro de banco de dados
+
+| Campo | Tipo | Obrigatório | Descrição |
+|---|---|---|---|
+| Database | Seleção (dinâmica, pesquisável) | Sim | O banco de dados que contém o registro. |
+| Record | Seleção (dinâmica, pesquisável) | Sim | Busque registros no banco de dados selecionado. |
+
+Os valores das propriedades são definidos com o editor de propriedades e não podem ficar vazios.
+
+<Accordion title="Editor de propriedades (criar e atualizar registro de banco de dados)">
+O editor de propriedades carrega o schema do banco de dados e mostra uma entrada tipada para cada propriedade. Tipos somente leitura ficam ocultos: `formula`, `rollup`, `created_time`, `created_by`, `last_edited_time` e `last_edited_by`.
+
+| Tipo de propriedade | Entrada |
+|---|---|
+| Title | Texto |
+| Checkbox | Caixa de seleção |
+| Number | Número |
+| Date | Data e hora |
+| Select, status | Seleção única |
+| Multi-select | Seleção múltipla |
+| Rich text | Texto de várias linhas |
+</Accordion>
+
+## Solução de problemas
+
+<Accordion title="Conectado, mas nenhuma página ou banco de dados aparece">
+Você precisa compartilhar conteúdo com a integração. Selecione páginas e bancos de dados na tela de consentimento OAuth, ou adicione-os depois em **Settings → Connections**, dentro do Notion.
+</Accordion>
+
+<Accordion title="Uma consulta ao banco de dados não retorna registros">
+Confirme que você compartilhou o próprio banco de dados, e não só a página pai dele. Depois revise as condições do filtro, já que um filtro restritivo demais pode excluir todas as linhas.
+</Accordion>
+
+<Accordion title="Um push falha com erro de permissão">
+A integração precisa das capacidades de inserir e atualizar conteúdo na página ou no banco de dados de destino. Verifique se a integração tem acesso de escrita ao conteúdo para o qual você está enviando.
+</Accordion>
+
+<Accordion title="A formatação em markdown fica estranha depois de um push">
+O Notion aceita um subconjunto do markdown. A conversão cobre elementos comuns, como parágrafos, títulos, listas, to-dos e código, então construções não suportadas podem não aparecer como foram escritas. Simplifique o markdown ou divida-o em blocos menores.
+</Accordion>

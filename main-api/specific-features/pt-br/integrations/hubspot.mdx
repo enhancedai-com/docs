@@ -1,0 +1,122 @@
+---
+title: "Integração com o HubSpot CRM"
+description: "Leia contatos, empresas e negócios do HubSpot em um flow com o nó dedicado HubSpot CRM."
+---
+
+## Visão geral
+
+A integração com o HubSpot CRM lê registros de uma conta HubSpot conectada para dentro de um flow. Você conecta o HubSpot uma vez com OAuth e depois adiciona o nó **HubSpot CRM** (node type `hubSpotCRM`) para buscar negócios, contatos ou empresas. Cada busca retorna uma lista de registros ou os detalhes de um único registro pelo id.
+
+<Note>
+O HubSpot é atendido por um módulo dedicado e por um nó de flow dedicado, e não pelo nó genérico **Third Party Integration** nem pelo framework de adapters dele. O provedor "HubSpot" listado em Third Party Integration é um stub sem funcionalidade: o card de conexão dele remonta a interface real de conexão do HubSpot em vez de passar pelo adapter genérico. Use o nó **HubSpot CRM** para todo o trabalho com o HubSpot.
+</Note>
+
+| Objeto | Leitura | Escrita |
+|---|---|---|
+| Contatos | Sim (lista e detalhes) | Só por endpoint do backend, não no nó |
+| Empresas | Sim (lista e detalhes) | Só por endpoint do backend, não no nó |
+| Negócios | Sim (lista e detalhes) | Não |
+
+<Warning>
+O nó HubSpot CRM é somente leitura e roda no **Temporal worker**, como todos os outros nós de integração. Ele roda na execução completa de um flow, incluindo execuções agendadas, enfileiradas e disparadas por API, e no Run de um único nó no editor. As operações de escrita (atualizar contatos e empresas) existem só como endpoints do backend e não são expostas pelo nó.
+</Warning>
+
+## Como funciona por dentro
+
+O módulo `hubspot` do backend usa o SDK oficial `@hubspot/api-client` e o fluxo OAuth 2.0 authorization-code.
+
+**OAuth e armazenamento de tokens.** `getInstallUrl` monta a URL de autorização a partir de `HUBSPOT_CLIENT_ID`, `HUBSPOT_REDIRECT_URI`, `HUBSPOT_SCOPES` e `HUBSPOT_OPTIONAL_SCOPES`. Depois que o usuário autoriza, `getAccessToken` troca o `code` retornado por tokens (`tokensApi.create('authorization_code', ...)`) e os armazena na entidade `User`, nas colunas `hubspotAccessToken` e `hubspotRefreshToken`. Os tokens ficam no registro do usuário, e não em `user_integrations`. `refreshTokens` chama `tokensApi.create('refresh_token', ...)` com o refresh token armazenado e atualiza as duas colunas; se a renovação falhar, as duas colunas são zeradas para `null`. `getUserInformation` identifica a conta conectada via `accessTokensApi.get`.
+
+**Leituras.** Os endpoints de lista (`getCompanies`, `getContacts`, `getDeals`) instanciam um cliente com o access token do usuário e chamam o `searchApi.doSearch` do objeto. Eles paginam em blocos de 100 usando o cursor `paging.next.after` até atingir o `limit` pedido. A requisição leva as `properties` selecionadas, uma `query` opcional de texto livre e uma entrada `sorts` montada a partir de `sortBy` e de uma direção derivada de `sortOrder`. Os endpoints de detalhe (`getCompanyById`, `getContactById`, `getDealById`) chamam o `basicApi.getById` do objeto. Todas as respostas são achatadas por `customResponse`, que sobe `properties` para o nível superior, ao lado do resto do registro.
+
+**Mapeamento do status do negócio.** Para negócios, o filtro `dealstatus` corresponde às propriedades de estado fechado do HubSpot: `open` filtra `hs_is_closed = false`, `won` filtra `hs_is_closed_won = true` e `lost` filtra `hs_is_closed_lost = true`. `all` não aplica filtro. Existe um filtro `dealstage` no código, mas ele está comentado e não fica ativo.
+
+{/* TODO: verify the sort direction mapping — in the service, sortOrder !== 'ASC' produces 'ASCENDING' and 'ASC' produces 'DESCENDING', which is inverted relative to the labels. */}
+
+**Schema de propriedades.** `getEntityProperties` chama `crm.properties.coreApi.getAll(entity)` e retorna `name`, `label`, `fieldType`, `type` e `options` de cada propriedade. O nó usa isso para preencher o multi-select de Properties.
+
+**Escritas (só no backend).** `updateCompany` e `updateContact` chamam o `basicApi.update` do objeto com as propriedades informadas (o `industry` da empresa é convertido para maiúsculas). Eles podem ser acessados pelos endpoints `PUT` abaixo, mas não aparecem no nó. Não há endpoint de criação nem escrita de negócios.
+
+## Pré-requisitos e credenciais
+
+O HubSpot se conecta com OAuth de um clique. Você não cola nenhuma API key; você autoriza o FluxPrompt na sua conta HubSpot em um popup, e os tokens resultantes ficam armazenados no seu registro de usuário.
+
+O popup de conexão abre a URL de instalação que o backend gera a partir dos valores de ambiente de OAuth configurados:
+
+| Variável | Propósito |
+|---|---|
+| `HUBSPOT_CLIENT_ID` | Client id do app OAuth |
+| `HUBSPOT_CLIENT_SECRET_ID` | Client secret do app OAuth, usado nas trocas do code e de renovação |
+| `HUBSPOT_REDIRECT_URI` | Destino de redirecionamento que cai em `/oauth-callback/hubspot` |
+| `HUBSPOT_SCOPES` | Escopos obrigatórios (leitura/escrita no CRM para contatos, empresas e negócios, além de schemas e listas) |
+| `HUBSPOT_OPTIONAL_SCOPES` | Escopos opcionais solicitados no momento da autorização |
+
+<Info>
+A renovação do token também é tentada no login: quando há um refresh token, o app renova o access token do HubSpot para que uma conexão existente continue válida entre sessões.
+</Info>
+
+## Como conectar no FluxPrompt
+
+Você pode conectar pelo card de configurações de integrações ou diretamente dentro do nó HubSpot CRM, quando ele mostra o aviso de autenticação.
+
+<Steps>
+<Step title="Abra a interface de conexão do HubSpot">
+Abra o card HubSpot Account nas configurações de integração e selecione **Connect**, ou adicione o nó HubSpot CRM a um flow e selecione **Click here** no painel de autenticação do nó. Os dois abrem o mesmo popup de OAuth.
+</Step>
+<Step title="Autorize no popup">
+O popup carrega a URL de instalação do HubSpot. Faça login no HubSpot, se necessário, e aprove os escopos solicitados.
+</Step>
+<Step title="Volte ao FluxPrompt">
+O HubSpot redireciona para `/oauth-callback/hubspot`, que envia o `code` de autorização de volta para a janela de origem com `postMessage` e fecha o popup. O FluxPrompt troca o code via `GET /hubspot/oauth-callback`, armazena os tokens e mostra o estado conectado com o e-mail da sua conta.
+</Step>
+</Steps>
+
+## Referência do nó
+
+O nó HubSpot CRM tem dois seletores principais — tipo de objeto e tipo de resposta — além de um seletor de Properties, um Limit e um conjunto de configurações de filtro acessadas pelo ícone de engrenagem. O campo **Entity ID** só aparece quando o tipo de resposta é **Details**.
+
+| Opção | Campo | Tipo | Aplica-se a | Descrição |
+|---|---|---|---|---|
+| Tipo de objeto | `selectedObjectType` | Select | List e Details | O objeto do HubSpot a ler: **Deal**, **Contact** ou **Company**. O padrão é Deal. |
+| Tipo de resposta | `selectedResponseType` | Select | List e Details | **List** retorna vários registros via busca; **Details** retorna um registro pelo id. O padrão é List. |
+| Properties | `selectedProperties` | Multi-select | List e Details | Propriedades do HubSpot a incluir na resposta. As opções são carregadas para o tipo de objeto selecionado a partir do endpoint de schema de propriedades. |
+| Limit | `limit` | Select | List | Número máximo de registros a buscar. As opções são 10, 50, 100, 500 e 1000. O padrão é 10. |
+| Consulta de busca | `query` | Texto | List | Busca de texto livre no HubSpot repassada para `searchApi.doSearch`. Placeholder "Search by name...". |
+| Ordenar por | `sortBy` | Select | List | Propriedade usada na ordenação. As opções dependem do tipo de objeto (veja abaixo). |
+| Ordem | `sortOrder` | Select | List | **Ascending** ou **Descending**. O padrão é Ascending. |
+| Status do negócio | `dealstatus` | Select | List (só Deal) | **All**, **Open**, **Won** ou **Lost**. Aparece só quando o tipo de objeto é Deal. O padrão é All. |
+| Entity ID | `entityId` | Tag input | Details | O id do registro único a buscar. Aparece só quando o tipo de resposta é Details. Aceita uma entrada conectada de outro nó. |
+
+As opções de **Sort by** dependem do objeto:
+
+| Tipo de objeto | Opções de ordenação (`value`) |
+|---|---|
+| Deal | Create Date (`createdate`), Close Date (`closedate`), Last Modified Date (`hs_lastmodifieddate`), Deal Name (`dealname`) |
+| Contact | Create Date (`createdate`), Last Modified Date (`hs_lastmodifieddate`), First Name (`firstname`), Last Name (`lastname`) |
+| Company | Create Date (`createdate`), Last Modified Date (`hs_lastmodifieddate`), Company Name (`name`) |
+
+No modo **Details**, o nó chama o endpoint por id do tipo de objeto selecionado e ignora os campos exclusivos de lista (limit, query, ordenação, status do negócio). O rótulo e o placeholder do Entity ID acompanham o tipo de objeto selecionado, por exemplo "Deal ID" ou "Select a HubSpot Contact id". Execute o nó com o botão **Get Data**; o registro ou a lista de registros achatados é gravado na saída do nó como JSON formatado.
+
+## Solução de problemas
+
+<AccordionGroup>
+<Accordion title="O nó falha em uma execução agendada ou headless, mas funciona no editor">
+O nó roda no Temporal worker em toda execução, então uma execução agendada ou headless segue o mesmo caminho de uma execução pelo editor. O worker renova o access token do HubSpot durante a execução, então ele precisa de `HUBSPOT_CLIENT_ID` e `HUBSPOT_CLIENT_SECRET_ID` no próprio ambiente, e não só no da API. Confira esses valores primeiro e depois abra a linha de `node_executions` do nó para ler o erro.
+</Accordion>
+
+<Accordion title="A conexão mostra que o acesso expirou ou as requisições falham com 401">
+O access token é inválido ou expirou. O app tenta renovar automaticamente (no login e quando o nó detecta um token expirado), e uma renovação que falha apaga os tokens armazenados. Se você continuar desconectado, reconecte pelo card HubSpot Account ou pelo painel de autenticação do nó para rodar o fluxo OAuth de novo.
+</Accordion>
+
+<Accordion title="A lista de Properties está vazia">
+As propriedades são carregadas de `GET /hubspot/properties?entity=` para o tipo de objeto selecionado e exigem uma conexão válida. Confirme que o HubSpot está conectado e troque o tipo de objeto para disparar a busca de novo. Se continuar vazia, o access token provavelmente expirou — reconecte e tente de novo.
+</Accordion>
+
+<Accordion title="O filtro de status do negócio não restringe os resultados">
+O status do negócio só se aplica quando o tipo de objeto é **Deal** e o tipo de resposta é **List**. Os valores correspondem às propriedades de estado fechado do HubSpot: Open usa `hs_is_closed = false`, Won usa `hs_is_closed_won = true` e Lost usa `hs_is_closed_lost = true`. **All** não aplica filtro. Filtrar por uma etapa específica do pipeline (`dealstage`) não está disponível no nó.
+</Accordion>
+
+<Accordion title="Você não consegue criar registros nem atualizar negócios pelo nó">
+O nó é somente leitura. A atualização de contatos e empresas existe só como endpoints do backend (`PUT /hubspot/contacts/:contactId` e `PUT /hubspot/companies/:companyId`), e não há endpoint de criação nem escrita de negócios em nenhum lugar da integração. Use o nó para leitura; faça as escritas fora do editor de flows, diretamente na API do HubSpot.
+</Accordion>
+</AccordionGroup>

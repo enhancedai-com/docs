@@ -1,0 +1,238 @@
+---
+title: "Integração com o Microsoft 365"
+description: "Leia e escreva arquivos do Excel, Word, PowerPoint e OneDrive e envie e-mails pelo Outlook a partir dos seus flows."
+---
+
+## Visão geral
+
+A integração com o Microsoft 365 conecta uma conta Microsoft aos seus flows para que você leia e escreva arquivos do OneDrive e envie e-mails pelo Outlook. Ela é um módulo dedicado que fica por trás dos nós de flow **Pull Data** (node type `pullData`) e **Push Data** (node type `pushData`) e do nó de e-mail/saída, e não do framework genérico de adapters de terceiros.
+
+Nos nós Pull Data e Push Data, você escolhe um provedor (Google ou Microsoft). Quando você escolhe Microsoft, o nó mostra um seletor de arquivos da Microsoft e opções específicas de cada formato. O modo pull traz o conteúdo dos arquivos para o flow como texto; o modo push escreve o texto do flow de volta em um arquivo ou envia um arquivo novo. O nó de e-mail/saída pode enviar a saída do flow pela sua conta do Outlook conectada.
+
+<Note>
+O Microsoft 365 é acessado pelo nó Pull Data, pelo nó Push Data e pelo nó de e-mail/saída. A entrada "Microsoft 365" na tela de Third Party Integration é um stub sem funcionalidade: a configuração do provedor define `supportsPull` e `supportsPush` como `false`, e o card de conexão dele apenas remonta a mesma interface de conexão da Microsoft usada em todos os outros lugares. Use-o para conectar sua conta, mas a leitura e a escrita de fato acontecem nos nós Pull Data, Push Data e de e-mail.
+</Note>
+
+| Recurso | Nó | Leitura/Escrita |
+|---|---|---|
+| Intervalo do Excel | Pull Data | Leitura |
+| Documento do Word | Pull Data | Leitura |
+| Slides do PowerPoint | Pull Data | Leitura |
+| Intervalo do Excel (escrita / aba nova) | Push Data | Escrita |
+| Documento do Word (criar / acrescentar) | Push Data | Escrita |
+| PowerPoint (criar / acrescentar slides) | Push Data | Escrita |
+| Upload de arquivo bruto para o OneDrive | Push Data | Escrita |
+| Envio pelo Outlook | nó de e-mail/saída | Escrita |
+
+## Como funciona por dentro
+
+### Autenticação e escopos
+
+A autenticação usa o MSAL (`@azure/msal-node`) com um `ConfidentialClientApplication`. A authority é `https://login.microsoftonline.com/{MICROSOFT_TENANT_ID}`, e cai para `common` quando nenhum tenant está definido. Os escopos padrão são:
+
+```text Default scopes
+openid User.Read offline_access Mail.Read Mail.Send Files.ReadWrite Sites.ReadWrite.All
+```
+
+Os escopos podem ser substituídos com `MICROSOFT_SCOPES` (separados por espaço). As variáveis de ambiente relevantes são `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET`, `MICROSOFT_TENANT_ID`, `MICROSOFT_SCOPES` e `MICROSOFT_REDIRECT_URI`.
+
+O code do OAuth é trocado com `acquireTokenByCode`. O cache de tokens do MSAL serializado e o `AccountInfo` do MSAL ficam armazenados em `user_integrations.metadata`, nas chaves `msalCache` e `account`. A cada chamada, `getValidAccessToken` remonta o cliente MSAL com um cache plugin ligado a esse metadata e chama `acquireTokenSilent`, gravando o cache renovado de volta em `metadata`. Quando a obtenção silenciosa falha, a integração só é desconectada se a Microsoft disser que o acesso realmente acabou: um `InteractionRequiredAuthError` (por exemplo, consentimento revogado) ou um erro `invalid_grant` / `no_account_found`. Nesse caso, quem chamou é solicitado a reconectar. Qualquer outra falha, como um timeout de rede ou uma instabilidade da Microsoft, mantém a integração conectada e lança `ServiceUnavailableException` ("Microsoft is temporarily unavailable; please try again"). O endpoint de token do worker (`POST /worker/refresh-oauth-token`) responde isso com `503`, então o worker tenta o envio de novo em vez de desistir.
+
+### Acesso ao Graph
+
+Todas as chamadas ao Graph usam o SDK `@microsoft/microsoft-graph-client`, inicializado a cada requisição com o access token obtido. O módulo `microsoft` é dividido em serviços específicos:
+
+- `MicrosoftAuthService` — URL de instalação, conexão, status, validação/renovação de token, desconexão.
+- `MicrosoftDriveService` — operações do OneDrive e de workbooks: `listFiles`, `listFolders`, `listWorksheets`, `getFileContent`, `getExcelRange`, `createWorksheet`, `patchWorksheetRange` e os auxiliares de upload `uploadFileToRoot` / `uploadFileToFolder` / `uploadFileContent`.
+- `MicrosoftMailService` — `sendMail`, além de `getMessages` / `getMessage` (veja a nota sobre leitura de e-mail latente abaixo).
+
+Os recursos do Graph usados incluem `/me/drive/root/search`, `/me/drive/root/children`, `/me/drive/items/{id}/content` e `/me/drive/items/{id}/workbook/worksheets` com `range(address=...)` ou `usedRange`. Os uploads de arquivo usam diretamente o endpoint `PUT .../content`.
+
+### Ramos de pull e push
+
+Os nós Pull Data e Push Data são encaminhados para `PullDataService.executePullDataNode` e `PushDataService.executePushDataNode`. Quando `nodeData.provider` é `microsoft`, o serviço segue o ramo de `selectedMicrosoftService` (`Excel`, `Word`, `PowerPoint` ou `Raw Files`):
+
+- **Pull Excel** lê um intervalo (ou o `usedRange`) e retorna os valores como linhas separadas por tab, unidas por quebras de linha.
+- **Pull Word** baixa o `.docx` e extrai o texto puro com `mammoth`, opcionalmente recortando um intervalo de parágrafos.
+- **Pull PowerPoint** abre o `.pptx` com `JSZip`, lê cada `ppt/slides/slideN.xml` e extrai o texto dos trechos `<a:t>`, opcionalmente filtrados pela seleção de slides.
+- **Push Excel** escreve texto separado por tab em um intervalo com `patchWorksheetRange`, opcionalmente criando antes uma aba nova.
+- **Push Word** monta um `.docx` com a biblioteca `docx`; ele cria um documento novo ou combina o texto novo com o texto existente (lido de volta via `mammoth`) na posição escolhida, e depois faz o upload.
+- **Push PowerPoint** monta slides com `pptxgenjs`; para um arquivo existente, ele acrescenta os slides novos ao pacote OOXML existente com `JSZip` (preservando o conteúdo, o layout e o tema existentes); caso contrário, cria uma apresentação nova.
+- **Push Raw Files** baixa o arquivo de uma URL e o envia para a raiz do OneDrive ou para uma pasta selecionada.
+
+### Envio pelo Outlook
+
+O nó de e-mail/saída tem um seletor "Send from your Microsoft account" (`useFromMicrosoft`). Quando a execução de um flow termina, o e-mail dela é enviado pelo workflow `deliverRunOutputs` do worker, que faz a mesma requisição `/me/sendMail` do Graph com novas tentativas (veja [Output delivery](/worker/activities/deliver-run-outputs)). O botão **Send** do nó, quando o seletor está ligado e a Microsoft está conectada, chama `POST /mail/send-microsoft`, que delega para `MicrosoftMailService.sendMail`. Esse método faz o post em `/me/sendMail` do Graph, enviando HTML ou texto puro/com template e baixando as URLs de anexo para incluí-las como file attachments do Graph. Se o seletor estiver ligado, mas nenhuma conta Microsoft estiver conectada, o nó recorre ao serviço de e-mail do sistema e mostra um aviso.
+
+<Info>
+O `MicrosoftMailService` também expõe `getMessages` e `getMessage` para ler e-mails do Outlook, mas nenhuma rota de controller está ligada a eles ainda. A leitura de e-mails pela Microsoft não está exposta no produto hoje.
+</Info>
+
+## Pré-requisitos e credenciais
+
+A conexão é um fluxo OAuth de um clique. Você não cola nenhum client ID, secret ou token; o servidor do FluxPrompt guarda as credenciais do registro do app e faz a troca do MSAL para você.
+
+Quando você conecta, a Microsoft pede seu consentimento para os escopos solicitados:
+
+| Escopo | Usado para |
+|---|---|
+| `openid` | Login OIDC |
+| `User.Read` | Ler seu perfil em `/me` do Graph |
+| `offline_access` | Refresh tokens para renovação silenciosa |
+| `Mail.Read` | Ler e-mails (só no método do serviço; ainda sem rota) |
+| `Mail.Send` | Enviar e-mails pelo Outlook |
+| `Files.ReadWrite` | Ler e escrever seus arquivos do OneDrive |
+| `Sites.ReadWrite.All` | Ler e escrever arquivos hospedados no SharePoint/em sites |
+
+## Como conectar no FluxPrompt
+
+<Steps>
+<Step title="Conecte sua conta Microsoft">
+Abra o card de conexão da Microsoft (pela tela de integrações ou pelo aviso "Click here" exibido em um nó Pull Data ou Push Data quando a Microsoft ainda não está conectada). Selecione **Connect**. Um popup de login da Microsoft abre; faça o login e dê o consentimento. O FluxPrompt consulta o status da conexão e mostra o e-mail da conta conectada quando o consentimento termina.
+</Step>
+<Step title="Adicione um nó Pull Data ou Push Data">
+Adicione o nó ao seu flow e defina o provedor como **Microsoft**.
+</Step>
+<Step title="Escolha um tipo de dado e um arquivo">
+Escolha o tipo de dado (Excel, Word, PowerPoint ou, no Push, Raw Files) e selecione um arquivo no seletor com busca. O seletor busca no seu OneDrive pela extensão do arquivo enquanto você digita.
+</Step>
+</Steps>
+
+## Referência de pull
+
+No nó Pull Data, defina o provedor como **Microsoft** e escolha um tipo de dado. Os tipos de dado disponíveis são **Excel**, **Word** e **PowerPoint**.
+
+### Excel
+
+Lê os valores das células de uma aba. Selecione um arquivo, depois uma aba e, opcionalmente, um intervalo.
+
+| Campo | Tipo | Obrigatório | Descrição |
+|---|---|---|---|
+| microsoftFileId | Select com busca | Sim | Arquivo do Excel no OneDrive (`.xlsx`); busca enquanto você digita |
+| microsoftWorksheetId | Select com busca | Sim | Aba dentro do arquivo selecionado |
+| rangeFilter | Tag input | Não | "Select Area (Optional)". Notação A1, por exemplo `A1:Z40`. Vazio lê o intervalo usado da aba |
+
+O texto retornado tem colunas separadas por tab, uma linha por linha de texto.
+
+### Word
+
+Lê um documento do Word como texto puro.
+
+| Campo | Tipo | Obrigatório | Descrição |
+|---|---|---|---|
+| microsoftWordFileId | Select com busca | Sim | Arquivo do Word no OneDrive (`.docx`) |
+| microsoftWordContentType | Select | Não | "Full Document" (`fullContent`) ou "Pull Certain Paragraphs" (`pullCert`); o padrão é o documento completo |
+| paragraphStart | Tag input (número) | Condicional | Primeiro parágrafo (começa em 1); obrigatório quando o tipo de conteúdo é "Pull Certain Paragraphs" |
+| paragraphEnd | Tag input (número) | Condicional | Último parágrafo (inclusive); obrigatório quando o tipo de conteúdo é "Pull Certain Paragraphs" |
+
+### PowerPoint
+
+Lê o texto dos slides de uma apresentação.
+
+| Campo | Tipo | Obrigatório | Descrição |
+|---|---|---|---|
+| microsoftPowerPointFileId | Select com busca | Sim | Arquivo do PowerPoint no OneDrive (`.pptx`) |
+| slidesFilter | Tag input | Não | "Select Slides (Optional)". Slides avulsos e intervalos, por exemplo `1, 2-5, 8`. Vazio retorna todos os slides |
+
+A saída é agrupada por slide como `Slide N:` seguido do texto daquele slide.
+
+## Referência de push
+
+No nó Push Data, defina o provedor como **Microsoft** e escolha um tipo de dado. Os tipos de dado disponíveis são **Excel**, **Word**, **PowerPoint** e **Raw Files**. O texto enviado vem do conteúdo de texto do nó (ou da entrada conectada `textContent`).
+
+### Excel
+
+Escreve o texto do flow em um intervalo da aba, a partir de `A1`. O texto é dividido em linhas por quebra de linha e em colunas por tab.
+
+| Campo | Tipo | Obrigatório | Descrição |
+|---|---|---|---|
+| microsoftFileId | Select com busca | Sim | Arquivo do Excel de destino (`.xlsx`) |
+| microsoftWorksheetId | Select com busca | Sim | Aba, ou "Create New Sheet" (`new`) |
+| name (nome da aba nova) | Tag input | Condicional | Nome da aba nova; obrigatório quando "Create New Sheet" está selecionado |
+
+Quando "Create New Sheet" está selecionado, o nó cria a aba primeiro e depois escreve nela.
+
+### Word
+
+Cria um documento novo ou escreve em um existente.
+
+| Campo | Tipo | Obrigatório | Descrição |
+|---|---|---|---|
+| microsoftWordFileId | Select com busca | Não | Arquivo do Word existente (`.docx`). Deixe vazio para criar um documento novo |
+| newDocumentName | Texto | Condicional | Nome do documento novo; obrigatório quando nenhum arquivo existente está selecionado. `.docx` é acrescentado se estiver faltando |
+| selectedPushDataOption | Select | Não | Onde inserir o texto em um documento existente (veja as opções abaixo). O padrão é "End of document" |
+| specifiedPage | Número | Condicional | Número da página (começa em 1); obrigatório quando a opção é "After a specific page" |
+
+As opções de inserção são:
+
+| Opção | Valor |
+|---|---|
+| Beginning of document | `Beginning of document` |
+| End of document | `End of document` |
+| Start of document as a new page | `Start of document as a new page` |
+| End of document as a new page | `End of document as a new page` |
+| After a specific page | `After a specific page` |
+
+### PowerPoint
+
+Cria uma apresentação nova ou acrescenta slides a uma existente. Os slides são extraídos do texto dividindo-o em `---`; a primeira linha de cada trecho vira o título do slide e o resto vira o corpo.
+
+| Campo | Tipo | Obrigatório | Descrição |
+|---|---|---|---|
+| microsoftPowerPointFileId | Select com busca | Não | Arquivo do PowerPoint existente (`.pptx`). Deixe vazio para criar uma apresentação nova |
+| newPresentationName | Texto | Condicional | Nome da apresentação nova; obrigatório quando nenhum arquivo existente está selecionado. `.pptx` é acrescentado se estiver faltando |
+| selectedSlideOption | Select | Não | Opção de posicionamento dos slides |
+
+{/* TODO: verify whether selectedSlideOption exposes more than "Append to end" — SlideOptions currently defines only APPEND = 'Append to end', and appending is the only behavior the push service implements for an existing file. */}
+
+Quando um arquivo existente está selecionado, os slides gerados são acrescentados ao fim, preservando o conteúdo, o layout e o tema existentes.
+
+### Upload de arquivo bruto
+
+Envia um arquivo de uma URL para o OneDrive.
+
+| Campo | Tipo | Obrigatório | Descrição |
+|---|---|---|---|
+| microsoftRawFilesFolderId | Select com busca | Não | Pasta de destino, ou "Root (no folder)" (valor vazio) |
+| fileUrl / fileUrlData | Tag input | Sim | URL do arquivo de origem (ou entrada conectada). Cada URL de uma lista conectada é enviada |
+| fileName | Tag input | Não | "New File Name". Quando omitido, o padrão é o último segmento do caminho da URL |
+
+### Enviar e-mail pelo Outlook
+
+O nó de e-mail/saída envia a saída do flow pelo Outlook quando o seletor **Send from your Microsoft account** (`useFromMicrosoft`) está ativado e uma conta Microsoft está conectada.
+
+| Campo | Tipo | Obrigatório | Descrição |
+|---|---|---|---|
+| useFromMicrosoft | Toggle | Não | Envia pela conta do Outlook conectada. Fica desativado até a Microsoft ser conectada |
+
+O nó faz o post em `POST /mail/send-microsoft` com os destinatários, o assunto, o texto do corpo, a flag opcional de template e as URLs de anexo. As URLs de anexo são baixadas e incluídas como file attachments do Graph. Se o seletor estiver ligado, mas a Microsoft não estiver conectada, o nó envia pelo serviço de e-mail do sistema e mostra um aviso.
+
+## Solução de problemas
+
+<Accordion title="A conta foi desconectada e pede para eu reconectar">
+Os tokens são renovados silenciosamente a partir do cache do MSAL armazenado no metadata da integração. O backend só desconecta a integração quando a Microsoft informa que o acesso realmente acabou: consentimento revogado, refresh token expirado ou revogado, ou uma conta ausente do cache. Nesse caso, ele retorna um pedido de reconexão. Reconecte a conta Microsoft pelo card de conexão e execute o nó de novo.
+</Accordion>
+
+<Accordion title="A Microsoft está temporariamente indisponível">
+Um timeout de rede ou uma instabilidade da Microsoft durante a renovação do token não desconecta mais a conta. A requisição falha com "Microsoft is temporarily unavailable; please try again", e um e-mail enviado ao fim da execução de um flow é tentado de novo automaticamente. Se ele ainda falhar depois das novas tentativas, uma linha **Delivery failed** aparece no log do flow.
+</Accordion>
+
+<Accordion title="Um arquivo não aparece no seletor">
+O seletor busca no OneDrive pela extensão do arquivo (`.xlsx`, `.docx` ou `.pptx`) e filtra pelo tipo MIME, retornando primeiro os resultados modificados mais recentemente. Se um arquivo estiver faltando, confirme que ele tem a extensão certa e está no OneDrive da conta conectada, e então refine o texto da busca. Arquivos em outras contas ou em locais compartilhados que os escopos concedidos não cobrem não aparecem.
+</Accordion>
+
+<Accordion title="A leitura ou escrita no Excel não retorna nada ou pega as células erradas">
+No Excel, o intervalo usa notação A1 (por exemplo `A1:Z40`). Um intervalo vazio lê o intervalo usado da aba. Na escrita, o texto é dividido em linhas por quebra de linha e em colunas por tab, e escrito a partir de `A1`. Confirme que o texto enviado está delimitado por tab em cada coluna e por quebra de linha em cada linha, e que uma aba (ou um nome de aba nova) está selecionada.
+</Accordion>
+
+<Accordion title="Um arquivo grande fica lento ou falha">
+As operações de pull baixam o arquivo inteiro antes de extrair o texto (Word via `mammoth`, PowerPoint via `JSZip`), e as operações de push remontam e reenviam o documento. Workbooks, documentos ou apresentações muito grandes demoram mais e têm mais chance de atingir os limites do Graph. Restrinja os intervalos do Excel ou as seleções de parágrafos/slides sempre que possível para reduzir o trabalho.
+</Accordion>
+
+<Accordion title="O envio pelo Outlook está desativado ou não envia">
+O seletor **Send from your Microsoft account** fica desativado até que uma conta Microsoft seja conectada. Conecte a Microsoft pelo aviso de conexão no nó de e-mail e depois ative o seletor. Se o seletor estiver ativado, mas a conta não estiver conectada no momento do envio, o nó recorre ao serviço de e-mail do sistema e mostra o aviso "Not linked to Microsoft". O envio exige o escopo `Mail.Send`.
+</Accordion>
+
+<Accordion title="A leitura de e-mails do Outlook não está disponível">
+O serviço de e-mail da Microsoft consegue listar e buscar mensagens, mas nenhum endpoint expõe esse recurso ainda, então ler e-mails do Outlook em um flow não está disponível. Hoje só o envio de e-mails pelo Outlook está ligado.
+</Accordion>
