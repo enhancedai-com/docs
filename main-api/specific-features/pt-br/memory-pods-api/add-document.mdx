@@ -1,0 +1,146 @@
+---
+title: "Adicionar um documento"
+description: "POST /flux/memory-pods/:podId/add-document — envia arquivos para um pod via multipart/form-data ou os referencia por URL."
+---
+
+Adicione um ou mais documentos a um memory pod existente. O endpoint aceita tanto o envio dos arquivos em si (`multipart/form-data`) quanto referências por URL (JSON). Os arquivos entram na fila de processamento e são divididos em chunks e convertidos em embeddings de forma assíncrona, com o modelo configurado no pod.
+
+| Método | Caminho |
+| --- | --- |
+| `POST` | `/flux/memory-pods/:podId/add-document` |
+
+## Requisição
+
+### Headers
+
+```http
+api-key: <your-api-key>
+content-type: multipart/form-data    # for file uploads
+content-type: application/json       # for URL references
+```
+
+### Parâmetro de caminho
+
+| Campo | Tipo | Obrigatório | Observações |
+| --- | --- | --- | --- |
+| `podId` | UUID | sim | O pod que vai receber a ingestão. O pod precisa estar visível no escopo da api-key. |
+
+### Corpo — multipart/form-data
+
+Envie cada arquivo no campo `files`. Você pode anexar vários arquivos em uma única requisição:
+
+```http
+POST /flux/memory-pods/8c5b1b1c-.../add-document HTTP/1.1
+api-key: <your-api-key>
+content-type: multipart/form-data; boundary=...
+
+(file part: files=@lab-results.pdf)
+(file part: files=@discharge-summary.pdf)
+```
+
+### Corpo — application/json
+
+Envie as URLs dos arquivos que o FluxPrompt vai buscar:
+
+| Campo | Tipo | Obrigatório | Observações |
+| --- | --- | --- | --- |
+| `files` | array de `FileUrlDto` | sim | Cada item tem `url` (obrigatório) e `filename` (opcional). |
+| `filesUrls` | array de strings | não | **Obsoleto.** Strings simples de URL. Use `files` no lugar. |
+
+```json
+{
+  "files": [
+    {
+      "url": "https://example.com/lab-results-2026-04-12.pdf",
+      "filename": "lab-results.pdf"
+    },
+    {
+      "url": "https://example.com/discharge.pdf"
+    }
+  ]
+}
+```
+
+Se `filename` for omitido, o nome do arquivo vem da URL.
+
+### Exemplos
+
+<CodeGroup>
+
+```bash cURL — JSON URLs
+curl -X POST "https://app.fluxprompt.ai/flux/memory-pods/8c5b1b1c-3a4f-4b2e-9c5d-1a2b3c4d5e6f/add-document" \
+  -H "api-key: <your-api-key>" \
+  -H "content-type: application/json" \
+  -d '{
+    "files": [
+      {
+        "url": "https://example.com/lab-results-2026-04-12.pdf",
+        "filename": "lab-results.pdf"
+      }
+    ]
+  }'
+```
+
+```bash cURL — multipart upload
+curl -X POST "https://app.fluxprompt.ai/flux/memory-pods/8c5b1b1c-3a4f-4b2e-9c5d-1a2b3c4d5e6f/add-document" \
+  -H "api-key: <your-api-key>" \
+  -F "files=@lab-results.pdf" \
+  -F "files=@discharge-summary.pdf"
+```
+
+</CodeGroup>
+
+## Resposta
+
+O endpoint devolve o estado atualizado do pod, já com os arquivos recém-enfileirados:
+
+```json
+{
+  "success": true,
+  "data": {
+    "message": "Files queued for processing",
+    "pods": {
+      "id": "8c5b1b1c-3a4f-4b2e-9c5d-1a2b3c4d5e6f",
+      "name": "Case 12345 — Patient X",
+      "embeddingModelName": "text-embedding-3-small",
+      "files": [
+        {
+          "id": "1f8a5d3e-9b22-4cd0-8e91-2b3a4c5d6e7f",
+          "fileName": "lab-results.pdf",
+          "chunkingMethod": "by1000Characters",
+          "metadatas": [],
+          "dimensions": [],
+          "status": "Enqueued"
+        }
+      ],
+      "dimensions": [],
+      "searchUsingDimensions": false,
+      "folderId": null,
+      "rank": null,
+      "description": "Pod for medical case 12345.",
+      "metadata": { "caseId": "12345", "patientId": "X" }
+    }
+  }
+}
+```
+
+<Note>
+  A ingestão é assíncrona. A resposta mostra os arquivos com `status: "Enqueued"` ou `"Processing"`. Consulte [`GET /flux/memory-pods/get`](/main-api/specific-features/pt-br/memory-pods-api/list-pods) periodicamente até cada arquivo chegar a `"Finished"` antes de depender dele para recuperação.
+</Note>
+
+## Comportamento
+
+- As requisições passam pelo pipeline unificado de ingestão (`vectorService.addFile`), que usa o `embeddingModelName` real do pod e o índice correto do Pinecone. O caminho legado fixo em `1536-dense` / OpenAI / `by1000Characters` foi removido no commit `fec41d9e`.
+- Os metadados do arquivo (método de chunking, dimensões) vêm da configuração do pod, não da requisição.
+- Misturar `files` (JSON) e arquivos enviados na mesma requisição multipart é suportado; as duas listas são combinadas.
+
+## Erros
+
+| HTTP | Causa | O que fazer |
+| --- | --- | --- |
+| `400` | `podId` não é um UUID válido. | Envie um UUID de uma resposta anterior de `GET` ou `POST /memory-pods`. |
+| `400` | Nenhum arquivo ou URL de arquivo informado (`files` vazio e nenhuma parte multipart). | Envie pelo menos um arquivo. |
+| `400` | Pod não encontrado no escopo de quem chama. | Confira o tipo da api-key e o escopo do pod. |
+| `401` | Header `api-key` ausente ou inválido. | Confira o header. |
+
+Veja [Erros e dicas](/main-api/specific-features/pt-br/memory-pods-api/errors-and-tips).

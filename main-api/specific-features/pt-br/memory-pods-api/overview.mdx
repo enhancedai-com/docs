@@ -1,0 +1,147 @@
+---
+title: "Visão geral da Memory Pods API"
+description: "Ciclo de vida programático dos memory pods do FluxPrompt — crie, ingira documentos, liste, apague e substitua por cinco endpoints HTTP protegidos por uma api-key."
+---
+
+A Memory Pods API permite que aplicações externas gerenciem os memory pods do FluxPrompt sem passar pela interface. Uma integração típica cria um pod em resposta a um evento na aplicação de origem (um novo caso, um novo cliente, um novo projeto), ingere um ou mais documentos nele e depois o consulta a partir de um flow.
+
+## Quando usar
+
+- **Gestão de casos jurídicos / médicos** — um pod por caso, preenchido à medida que os documentos chegam.
+- **Onboarding de clientes** — um pod por cliente, alimentado com o contrato, os termos e a configuração de produto dele.
+- **Evidências de suporte** — um pod por ticket, preenchido com os arquivos anexados para o agente consultar.
+- **Bases de conhecimento** — um pod por tema, que o seu CMS mantém sincronizado.
+
+Se a sua integração só precisa **ler** um memory pod dentro de um flow, você não precisa desta API. Use diretamente o nó **Large Memory** (nome técnico Command Content Node, tipo de nó `commandContentNode`) e passe o id do pod em tempo de execução — veja [Large Memory: dynamic pod id](/worker/node/large-memory-dynamic-pod).
+
+## Os cinco endpoints
+
+<Columns cols={2}>
+  <Card title="Criar um pod" icon="plus" href="/main-api/specific-features/pt-br/memory-pods-api/create-pod">
+    `POST /flux/memory-pods` — provisiona um novo pod e devolve o UUID dele.
+  </Card>
+  <Card title="Listar ou obter pods" icon="list" href="/main-api/specific-features/pt-br/memory-pods-api/list-pods">
+    `GET /flux/memory-pods/get` — lista todos os pods no escopo, ou busca um por id ou nome.
+  </Card>
+  <Card title="Adicionar um documento" icon="upload" href="/main-api/specific-features/pt-br/memory-pods-api/add-document">
+    `POST /flux/memory-pods/:podId/add-document` — envia arquivos (multipart) ou os referencia por URL.
+  </Card>
+  <Card title="Apagar um documento" icon="trash" href="/main-api/specific-features/pt-br/memory-pods-api/delete-document">
+    `DELETE /flux/memory-pods/:podId/delete-document` — remove um ou mais arquivos do pod.
+  </Card>
+  <Card title="Substituir um documento" icon="arrows-rotate" href="/main-api/specific-features/pt-br/memory-pods-api/replace-document">
+    `PUT /flux/memory-pods/:podId/replace-document` — troca de forma atômica um arquivo existente por uma nova URL.
+  </Card>
+  <Card title="Erros e dicas" icon="circle-info" href="/main-api/specific-features/pt-br/memory-pods-api/errors-and-tips">
+    Modos de falha comuns, armadilhas de escopo e padrões de integração.
+  </Card>
+</Columns>
+
+## URL base
+
+A API fica montada em `/flux/memory-pods/*`, no mesmo host do restante do FluxPrompt:
+
+| Ambiente | URL base |
+| --- | --- |
+| Produção | `https://app.fluxprompt.ai/flux/memory-pods` |
+| Staging | `https://staging.fluxprompt.ai/flux/memory-pods` |
+
+## Autenticação
+
+Toda requisição exige um header `api-key`. **Não** há prefixo `x-` nem esquema `Bearer`:
+
+```http
+api-key: <your-api-key>
+```
+
+A chave pode ser **de usuário** ou **de space**, e cada uma vincula as requisições a um escopo diferente.
+
+### API keys de usuário
+
+Geradas para um usuário específico. As requisições rodam como esse usuário. Pods criados sem um `spaceId` explícito caem no escopo pessoal do usuário (ou na participação `companyUser` dele). O `apiKeySpaceId` não é anexado.
+
+### API keys de space
+
+Geradas para um space de uma organização. As requisições são autenticadas como o **dono da organização**, com o `apiKeySpaceId` anexado automaticamente ao contexto da requisição. Pods criados sem um `spaceId` explícito herdam o `apiKeySpaceId` e caem nesse space.
+
+<Tip>
+  Escolha o tipo de chave que combina com a topologia da sua integração. Se você tem uma aplicação provisionando pods para um time, uma chave de space é mais limpa. Se os pods estão ligados a usuários individuais do seu lado, use chaves de usuário.
+</Tip>
+
+<Warning>
+  Não misture tipos de chave no mesmo pod. A identidade do usuário autenticado muda entre chaves de usuário e de space, e isso muda o escopo a partir do qual o pod é visível.
+</Warning>
+
+## Resolução de escopo
+
+Em toda operação, a API resolve o escopo nesta ordem:
+
+```
+1. body.spaceId (explicit)
+2. apiKeySpaceId (from a space-level api-key)
+3. caller's personal / companyUser scope
+```
+
+A mesma regra vale para criar, listar, ingerir, apagar ou substituir.
+
+## Modelos de embedding
+
+O modelo de embedding de um pod é definido na criação e determina qual índice do Pinecone guarda os vetores dele. Dois modelos são suportados hoje:
+
+| `embeddingModelName` | Dimensões | Quando escolher |
+| --- | --- | --- |
+| `text-embedding-3-small` (padrão) | 1536 | Uso geral, custo menor, ótimo para a maioria das bases de conhecimento |
+| `voyage-3-large` | 4096 | Qualidade de recuperação maior em acervos técnicos ou especializados |
+
+<Warning>
+  Escolha com cuidado — você não consegue mudar o modelo de embedding de um pod depois da criação. Para trocar, crie um novo pod e ingira tudo de novo.
+</Warning>
+
+## Fluxo típico de integração
+
+<Steps>
+  <Step title="Provisione um pod quando o seu evento disparar">
+    Chame [`POST /flux/memory-pods`](/main-api/specific-features/pt-br/memory-pods-api/create-pod) com um nome significativo e (opcionalmente) um `metadata` com o seu id externo (`caseId`, `clientId` etc.). Guarde o `id` devolvido do seu lado.
+  </Step>
+  <Step title="Ingira os documentos à medida que chegam">
+    Chame [`POST /flux/memory-pods/:podId/add-document`](/main-api/specific-features/pt-br/memory-pods-api/add-document). Você pode enviar os arquivos em si (multipart) ou só as URLs (JSON). Os arquivos entram na fila de processamento — a resposta volta na hora, com o estado atual do pod.
+  </Step>
+  <Step title="Dispare um flow com o id do pod">
+    Passe o `podId` guardado como entrada de variável para um flow cujo nó Large Memory tenha o `podIdData` ligado a essa entrada. O flow lê do pod certo automaticamente. Veja [Large Memory: dynamic pod id](/worker/node/large-memory-dynamic-pod).
+  </Step>
+  <Step title="Mantenha o pod sincronizado">
+    Use [`PUT replace-document`](/main-api/specific-features/pt-br/memory-pods-api/replace-document) para atualizações e [`DELETE delete-document`](/main-api/specific-features/pt-br/memory-pods-api/delete-document) para remoções.
+  </Step>
+</Steps>
+
+## Envelope de resposta
+
+Todos os endpoints devolvem o envelope de resposta padrão do FluxPrompt. As respostas de sucesso seguem este formato:
+
+```json
+{
+  "success": true,
+  "data": {
+    "message": "Memory pod created",
+    "pods": {
+      "id": "...",
+      "name": "...",
+      "embeddingModelName": "text-embedding-3-small",
+      "files": [],
+      "dimensions": [],
+      "searchUsingDimensions": false,
+      "folderId": null,
+      "rank": null,
+      "description": null,
+      "metadata": null
+    }
+  }
+}
+```
+
+O campo `pods` é um único `NamespaceResponseDto` nas operações de criar / apagar / substituir, um array de `NamespaceResponseDto` no endpoint de listagem, ou `null` se o pod não existir mais depois da operação. A página de cada endpoint documenta o formato exato.
+
+## Documentação relacionada
+
+- [Memory pods architecture](/main-api/specific-features/memory-pods-architecture) — arquitetura interna, histórico do bug de armazenamento duplo e a história da migração
+- [Large Memory: dynamic pod id](/worker/node/large-memory-dynamic-pod) — como o nó Large Memory de um flow consome um id de pod em tempo de execução

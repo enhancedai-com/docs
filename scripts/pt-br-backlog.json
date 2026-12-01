@@ -30,13 +30,6 @@
     "main-api/specific-features/integrations-api/get-agent",
     "main-api/specific-features/integrations-api/update-agent",
     "main-api/specific-features/integrations-api/companion-docs",
-    "main-api/specific-features/integrations-api/errors-and-tips",
-    "main-api/specific-features/memory-pods-api/overview",
-    "main-api/specific-features/memory-pods-api/create-pod",
-    "main-api/specific-features/memory-pods-api/list-pods",
-    "main-api/specific-features/memory-pods-api/add-document",
-    "main-api/specific-features/memory-pods-api/delete-document",
-    "main-api/specific-features/memory-pods-api/replace-document",
-    "main-api/specific-features/memory-pods-api/errors-and-tips"
+    "main-api/specific-features/integrations-api/errors-and-tips"
   ]
 }

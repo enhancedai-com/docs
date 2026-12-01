@@ -1,0 +1,111 @@
+---
+title: "Criar um memory pod"
+description: "POST /flux/memory-pods — provisiona um novo memory pod com descrição, metadata, modelo de embedding e escopo opcionais."
+---
+
+Crie um memory pod vazio, que você vai preencher com documentos depois. O endpoint devolve o UUID do novo pod para você guardar do seu lado.
+
+| Método | Caminho |
+| --- | --- |
+| `POST` | `/flux/memory-pods` |
+
+## Requisição
+
+### Headers
+
+```http
+api-key: <your-api-key>
+content-type: application/json
+```
+
+### Corpo
+
+| Campo | Tipo | Obrigatório | Observações |
+| --- | --- | --- | --- |
+| `name` | string | sim | Nome do pod. Até 255 caracteres. Precisa ser único dentro do escopo. |
+| `description` | string | não | Até 500 caracteres. Explicação legível exibida na interface e nas respostas de `GET`. |
+| `metadata` | object | não | JSON livre. Use para relacionar o pod a um registro externo do seu lado (`caseId`, `clientId` etc.). |
+| `embeddingModelName` | enum | não | `"text-embedding-3-small"` (padrão) ou `"voyage-3-large"`. Definido na criação. |
+| `searchUsingDimensions` | boolean | não | Se o pod usa busca por dimensões. O padrão é `false`. |
+| `spaceId` | UUID | não | Força o pod em um space específico. Se omitido, o pod herda o `apiKeySpaceId` de uma chave de space, ou cai no escopo pessoal/companyUser de quem chama. |
+
+### Exemplo
+
+<CodeGroup>
+
+```bash cURL
+curl -X POST "https://app.fluxprompt.ai/flux/memory-pods" \
+  -H "api-key: <your-api-key>" \
+  -H "content-type: application/json" \
+  -d '{
+    "name": "Case 12345 — Patient X",
+    "description": "Pod for medical case 12345.",
+    "metadata": { "caseId": "12345", "patientId": "X" },
+    "embeddingModelName": "text-embedding-3-small"
+  }'
+```
+
+```json JSON body
+{
+  "name": "Case 12345 — Patient X",
+  "description": "Pod for medical case 12345.",
+  "metadata": { "caseId": "12345", "patientId": "X" },
+  "embeddingModelName": "text-embedding-3-small"
+}
+```
+
+</CodeGroup>
+
+## Resposta
+
+Em caso de sucesso, devolve o novo pod completo dentro do envelope de resposta padrão:
+
+```json
+{
+  "success": true,
+  "data": {
+    "message": "Memory pod created",
+    "pods": {
+      "id": "8c5b1b1c-3a4f-4b2e-9c5d-1a2b3c4d5e6f",
+      "name": "Case 12345 — Patient X",
+      "embeddingModelName": "text-embedding-3-small",
+      "files": [],
+      "dimensions": [],
+      "searchUsingDimensions": false,
+      "folderId": null,
+      "rank": null,
+      "description": "Pod for medical case 12345.",
+      "metadata": { "caseId": "12345", "patientId": "X" }
+    }
+  }
+}
+```
+
+Guarde o `data.pods.id` — toda chamada seguinte de ingestão, listagem, remoção ou substituição usa esse valor.
+
+## Precedência de escopo
+
+O pod cai no primeiro destes que resolver:
+
+1. `body.spaceId`, se presente e se quem chama tem acesso a esse space.
+2. O `apiKeySpaceId` anexado a uma chave de space.
+3. A área pessoal de quem chama ou a participação `companyUser` dele.
+
+<Tip>
+  Em integrações multi-tenant, associe cada tenant a uma chave de space do space desse tenant. Não é preciso enviar `spaceId` no corpo, e o pod já fica no escopo certo automaticamente.
+</Tip>
+
+## Erros
+
+| HTTP | Causa | O que fazer |
+| --- | --- | --- |
+| `400` | `name` ausente, ou `name` já usado no mesmo escopo. | Escolha um nome único dentro do escopo. A mensagem de erro aponta o conflito. |
+| `400` | `embeddingModelName` não é `text-embedding-3-small` nem `voyage-3-large`. | Use um valor suportado. |
+| `400` | `spaceId` não é um UUID válido ou quem chama não tem acesso a esse space. | Confira o id do space; garanta que a api-key tem acesso. |
+| `401` | Header `api-key` ausente ou inválido. | Confira o nome do header (literalmente `api-key`) e o valor. |
+
+Veja [Erros e dicas](/main-api/specific-features/pt-br/memory-pods-api/errors-and-tips) para os formatos de resposta e os padrões de integração.
+
+## O que vem depois
+
+O pod é criado vazio. Use [`POST /flux/memory-pods/:podId/add-document`](/main-api/specific-features/pt-br/memory-pods-api/add-document) para ingerir arquivos nele.

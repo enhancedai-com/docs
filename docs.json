@@ -488,13 +488,13 @@
                 "group": "Memory Pods API",
                 "public": true,
                 "pages": [
-                  "main-api/specific-features/memory-pods-api/overview",
-                  "main-api/specific-features/memory-pods-api/create-pod",
-                  "main-api/specific-features/memory-pods-api/list-pods",
-                  "main-api/specific-features/memory-pods-api/add-document",
-                  "main-api/specific-features/memory-pods-api/delete-document",
-                  "main-api/specific-features/memory-pods-api/replace-document",
-                  "main-api/specific-features/memory-pods-api/errors-and-tips"
+                  "main-api/specific-features/pt-br/memory-pods-api/overview",
+                  "main-api/specific-features/pt-br/memory-pods-api/create-pod",
+                  "main-api/specific-features/pt-br/memory-pods-api/list-pods",
+                  "main-api/specific-features/pt-br/memory-pods-api/add-document",
+                  "main-api/specific-features/pt-br/memory-pods-api/delete-document",
+                  "main-api/specific-features/pt-br/memory-pods-api/replace-document",
+                  "main-api/specific-features/pt-br/memory-pods-api/errors-and-tips"
                 ]
               },
               {
