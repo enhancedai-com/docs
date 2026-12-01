@@ -95,7 +95,7 @@ TIP: Headers, method, body, and auth are configured in node settings. URL can be
       },
       "outputFilter": {
         "type": "object",
-        "description": "Filter applied to a JSON response. The filtered result is stored in filteredText and is what downstream nodes receive. The editor's Filter Output dialog writes it after a run. It applies only while schemaHash equals the hash of the response's key structure; when the response shape changes, the run ignores the filter and clears it. Set null to remove it.",
+        "description": "Filter applied to a JSON response. The filtered result is stored in filteredText and is what downstream nodes receive. The editor's Filter Output dialog writes it after a run. It applies only while schemaHash equals the hash of the response's key structure; when the response shape changes, the run ignores the filter and clears it. Set null to remove it. A filter must carry all three of selectedPaths, mode and schemaHash: any other object is refused, because the editor cannot open the node. Leave it null when building an agent.",
         "properties": {
           "selectedPaths": {
             "type": "array",
