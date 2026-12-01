@@ -313,14 +313,15 @@ TIP: Write production-safe SQL. Be careful about injection if upstream data come
     ],
     "workerModule": "src/modules/nodes/sql-querier",
     "workerFields": [
-      "apiKey", "authDomain", "ca", "collection", "database", "databaseURL", "dbms",
-      "errorMessage", "errorStatusCode", "executionStatus", "filter", "filterOptions", "host",
+      "apiKey", "authDomain", "ca", "collection", "collectionData", "connectionString",
+      "connectionStringData", "database", "databaseData", "databaseURL", "dbms", "errorMessage",
+      "errorStatusCode", "executionStatus", "filter", "filterData", "filterOptions", "host",
       "password", "port", "projectId", "query", "queryData", "ssl", "text", "uri", "username"
     ]
   },
   "internalFields": {
     "appId": "Firebase setting the editor offers, but the worker never passes it to Firebase, so it has no effect on a run.",
-    "connectionString": "The editor's MongoDB Connection String field; the worker never reads it and connects with uri instead.",
+    "connectionString": "The editor's MongoDB Connection String field. The worker connects with it, or with connectionStringData fed over an edge, and falls back to uri only when both are empty.",
     "messagingSenderId": "Firebase setting the editor offers, but the worker never passes it to Firebase, so it has no effect on a run.",
     "response": "Legacy run output: the response object an earlier executor stored, which the editor still loads; the worker writes text instead.",
     "storageBucket": "Firebase setting the editor offers, but the worker never passes it to Firebase, so it has no effect on a run."

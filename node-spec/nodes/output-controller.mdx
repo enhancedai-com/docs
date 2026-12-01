@@ -116,13 +116,13 @@ TIP: If the user wants formatted output, suggest adding an ATG before the Displa
     "workerModule": "src/modules/nodes/display-box",
     "workerFields": [
       "customFileName", "errorMessage", "errorStatusCode", "executionStatus", "fileExtension",
-      "fileLink", "saveOutput", "text", "textData", "useDocRaptor"
+      "fileLink", "saveOutput", "text", "textData", "useDocRaptor", "useDocraptor"
     ]
   },
   "internalFields": {
     "fileLinkSize": "Editor metric: the size of the file link output, computed for display.",
     "filter": "Editor display setting (all, code or table) that decides which parts of the content the panel shows; runs ignore it.",
-    "useDocraptor": "The editor's spelling of the DocRaptor toggle. The worker reads only useDocRaptor, so this value never reaches a worker run; set useDocRaptor."
+    "useDocraptor": "The editor's spelling of the DocRaptor toggle. The worker accepts it as well as useDocRaptor: either one set to true makes the run produce the PDF with DocRaptor."
   },
   "review": {"fieldsCheckedOn": "2026-11-25", "realRunCheckedOn": null}
 }
