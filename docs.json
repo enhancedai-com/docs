@@ -460,13 +460,13 @@
                 "group": "Completions API",
                 "public": true,
                 "pages": [
-                  "main-api/specific-features/completions-api/overview",
-                  "main-api/specific-features/completions-api/how-it-works",
-                  "main-api/specific-features/completions-api/chat-completions",
-                  "main-api/specific-features/completions-api/messages",
-                  "main-api/specific-features/completions-api/list-models",
-                  "main-api/specific-features/completions-api/completion-logs",
-                  "main-api/specific-features/completions-api/token-usage-dashboard"
+                  "main-api/specific-features/pt-br/completions-api/overview",
+                  "main-api/specific-features/pt-br/completions-api/how-it-works",
+                  "main-api/specific-features/pt-br/completions-api/chat-completions",
+                  "main-api/specific-features/pt-br/completions-api/messages",
+                  "main-api/specific-features/pt-br/completions-api/list-models",
+                  "main-api/specific-features/pt-br/completions-api/completion-logs",
+                  "main-api/specific-features/pt-br/completions-api/token-usage-dashboard"
                 ]
               },
               {

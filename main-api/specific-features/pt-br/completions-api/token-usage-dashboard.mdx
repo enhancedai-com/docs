@@ -1,0 +1,93 @@
+---
+title: "Dashboard de uso de tokens"
+description: "O dashboard Token Usage e as suas visões Personal, Company e Both — como o uso de completions (flux) é agregado e atribuído, por que ele é rastreado por usuário e como aparece nas abas Overall e Text."
+---
+
+O dashboard Token Usage mostra em gráficos quantos tokens uma conta consome ao longo do tempo, divididos por tipo de uso: Image, Text, Audio, Other (chamadas de API) e Completion. Ele suporta um intervalo de datas, granularidade semanal ou mensal e — para admins da empresa — um seletor de visão que alterna entre Personal, Company e Both.
+
+Esta página explica as três visões, como o uso de completions é agregado e atribuído em cada uma, e por que o completion é rastreado por usuário e não por empresa.
+
+## Por que o completion é rastreado por usuário
+
+O completion (a [Completions API](/main-api/specific-features/pt-br/completions-api/overview)) é cobrado **por usuário, do saldo do próprio usuário**. Quando uma requisição de completion roda, o seu uso é gravado como um relatório `Completion` vinculado ao usuário, **sem tag de empresa** — ao contrário do uso de Text, Image e Audio, que recebe a tag da empresa quando o usuário pertence a uma.
+
+Isso tem uma consequência direta no dashboard: o uso de completion de uma empresa não fica guardado como um total único no nível da empresa. Ele só existe como a soma do completion de cada membro. A visão **Both** existe justamente para somar de volta esses totais por membro na empresa, para que um admin veja o quadro completo.
+
+<Info>
+O uso de Text, Image e Audio recebe a tag da empresa. O uso de completion não — ele existe só no usuário. Qualquer número de completion da empresa inteira é calculado somando o completion dos membros ativos no momento da leitura.
+</Info>
+
+## As três visões
+
+O seletor de visão aparece só para admins da empresa. Um usuário sem empresa sempre vê o próprio uso pessoal.
+
+<Tabs>
+  <Tab title="Personal">
+    Mostra o uso do próprio usuário logado, restrito aos relatórios vinculados a esse usuário sem tag de empresa. O completion aparece como o total de completion do próprio usuário — o mesmo completion que foi cobrado do saldo dele.
+  </Tab>
+  <Tab title="Company">
+    Mostra o uso da empresa inteira. Text, Image e Audio vêm dos relatórios com a tag da empresa. O completion aparece como um único total **Completion**, calculado somando o completion de **todos os membros ativos da empresa**, porque não existe um registro de completion no nível da empresa.
+  </Tab>
+  <Tab title="Both">
+    Combina o uso com a tag da empresa com o uso pessoal de cada membro. Na aba Text, o completion é dividido em **Completion (you)** e **Completion (other members)**, para que o uso dos demais membros fique claramente atribuído, em vez de misturado em uma só barra.
+  </Tab>
+</Tabs>
+
+A visão corresponde a parâmetros de query nos endpoints de relatório:
+
+| Visão | Parâmetros de query |
+| --- | --- |
+| Personal | _(nenhum)_ — restrito ao usuário atual |
+| Company | `companyId=<id>` |
+| Both | `companyId=<id>&both=true` |
+
+### Como o completion é agregado em cada visão
+
+O endpoint de relatório de completion (`GET /report/completion/:id`) resolve o completion de forma diferente conforme a visão:
+
+- **Personal** — devolve os relatórios `Completion` do próprio usuário.
+- **Company** — devolve os relatórios `Completion` de todos os membros ativos, agregados em uma única série `Completion`. É isso que produz o total único de completion da empresa inteira.
+- **Both** — devolve o completion do próprio usuário atual como `Completion`, e o completion dos demais membros renomeado como `CompletionOthers`, para que os dois possam aparecer no gráfico como séries separadas.
+
+## Como o completion aparece em cada aba
+
+O completion é apresentado de forma diferente conforme a aba do dashboard que você está vendo.
+
+### Aba Overall
+
+Na aba Overall, o completion é **incorporado à série Text**. Não há uma barra separada de Completion. Para cada intervalo de tempo, o dashboard soma os tokens de completion (e o custo) aos tokens de Text, então a barra de Text representa Text + Completion juntos.
+
+Isso mantém a visão Overall com quatro séries — Image, Text, Audio e Other — e ainda considera o uso de completion dentro de Text.
+
+### Aba Text
+
+Na aba Text, Text e Completion aparecem como **séries separadas**, para que você veja cada uma de forma independente:
+
+- **Personal** e **Company** — duas séries: `Text` e `Completion`.
+- **Both** — três séries: `Text`, `Completion (you)` e `Completion (other members)`.
+
+A terceira série da visão Both vem dos dados de `CompletionOthers` descritos acima. Ela separa o completion cobrado dos demais membros do seu próprio, e é o único lugar do dashboard onde a divisão do completion por membro fica visível.
+
+<Note>
+O completion incorporado a Text na aba Overall é o mesmo completion mostrado separadamente na aba Text. A diferença é a apresentação: Overall o junta a Text para um resumo compacto; a aba Text o separa para dar detalhe.
+</Note>
+
+## Intervalo de datas e granularidade
+
+O dashboard mostra um intervalo de datas selecionável com duas granularidades:
+
+- **Weekly** — agrupa o uso por semana do mês.
+- **Monthly** — agrupa o uso por mês.
+
+Selecionar um intervalo que atravessa dois anos civis busca cada ano separadamente e junta os resultados; intervalos maiores que dois anos são rejeitados. O intervalo e a granularidade selecionados são codificados nos parâmetros de query `year`, `months` e `weeks` enviados aos endpoints de relatório.
+
+## Próximos passos
+
+<CardGroup cols={2}>
+  <Card title="Logs de completions" icon="list" href="/main-api/specific-features/pt-br/completions-api/completion-logs">
+    A página de admin com os logs de completion por requisição, com filtros, paginação por cursor e exportação em CSV.
+  </Card>
+  <Card title="Como funciona" icon="route" href="/main-api/specific-features/pt-br/completions-api/how-it-works">
+    Como uma requisição da Completions API percorre o FluxPrompt e como funciona a cobrança de tokens.
+  </Card>
+</CardGroup>

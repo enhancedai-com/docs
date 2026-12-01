@@ -1,0 +1,113 @@
+---
+title: "Visão geral da Completions API"
+description: "A API de completions do FluxPrompt no estilo OpenRouter: escolha qualquer modelo que suportamos, envie uma requisição compatível com a OpenAI ou com a Anthropic, e nós resolvemos o provedor e executamos para você."
+---
+
+A Completions API é o endpoint do FluxPrompt no estilo OpenRouter. Você escolhe qualquer modelo de IA que o FluxPrompt suporta, envia uma requisição mínima, e a API resolve o provedor certo, preenche os parâmetros que faltam a partir dos metadados do modelo, chama o modelo e devolve a resposta.
+
+A API fala dois formatos de protocolo. Os formatos de requisição e resposta de `/v1/chat/completions` são iguais aos da OpenAI, então os SDKs prontos da OpenAI funcionam trocando o `baseURL` para apontar para o FluxPrompt. Os formatos de `/v1/messages` são iguais aos da Anthropic Messages API, então os SDKs da Anthropic e o Claude Code funcionam do mesmo jeito. Os dois formatos executam qualquer modelo, independentemente do provedor.
+
+## Endpoints
+
+| Método | Caminho | Formato | Propósito |
+| --- | --- | --- | --- |
+| `POST` | `/v1/chat/completions` | OpenAI | Executa um chat completion. Veja [Chat completions](/main-api/specific-features/pt-br/completions-api/chat-completions). |
+| `POST` | `/v1/messages` | Anthropic | Executa uma mensagem. Veja [Messages](/main-api/specific-features/pt-br/completions-api/messages). |
+| `POST` | `/v1/messages/count_tokens` | Anthropic | Conta os tokens de entrada de uma requisição de Messages. Veja [Messages](/main-api/specific-features/pt-br/completions-api/messages#contar-tokens). |
+| `GET` | `/v1/models` | OpenAI | Lista os modelos que a sua chave pode usar. Veja [Listar modelos](/main-api/specific-features/pt-br/completions-api/list-models). |
+
+## O que você pode fazer
+
+- **Fazer streaming.** Defina `stream: true` em qualquer um dos endpoints para receber server-sent events.
+- **Chamar ferramentas.** Envie ferramentas de função e receba chamadas de ferramenta nos dois endpoints, em modelos que suportam chamada de ferramentas.
+- **Enviar imagens.** Adicione conteúdo de imagem às mensagens do usuário, em modelos que aceitam imagens.
+- **Fazer cache de prompts.** Envie marcadores de cache e um identificador de sessão, e leia o uso do cache de volta em `usage`.
+- **Raciocinar.** Envie os parâmetros nativos de raciocínio de cada provedor. `/v1/chat/completions` devolve a saída do raciocínio; `/v1/messages` repassa as configurações de thinking, mas não devolve blocos de thinking.
+
+## Como funciona
+
+<Steps>
+  <Step title="Você envia um modelo e mensagens">
+    Os únicos campos obrigatórios são `model` e `messages`. Todo o resto é opcional.
+  </Step>
+  <Step title="O FluxPrompt resolve o provedor">
+    O provedor (Anthropic, OpenAI, Google Gemini, Groq, Perplexity ou xAI) é derivado do id do modelo. Você nunca envia o nome de um provedor.
+  </Step>
+  <Step title="A API completa o resto automaticamente">
+    Parâmetros ausentes, como `max_tokens`, são preenchidos a partir dos metadados do modelo e dos padrões do provedor.
+  </Step>
+  <Step title="O modelo executa e responde">
+    O FluxPrompt chama o modelo e devolve a resposta no formato que você usou: um `chat.completion` no formato da OpenAI ou uma `message` no formato da Anthropic.
+  </Step>
+</Steps>
+
+## Provedores suportados
+
+O provedor é selecionado automaticamente a partir do id do modelo. Provedores atuais:
+
+| Provedor | Exemplos do que roda nele |
+| --- | --- |
+| Anthropic | Modelos Claude |
+| OpenAI | Modelos GPT |
+| Google Gemini | Modelos Gemini |
+| Groq | Modelos hospedados no Groq |
+| Perplexity | Modelos Perplexity |
+| xAI | Modelos Grok |
+| Moonshot | Modelos Kimi |
+| Mistral | Modelos Mistral |
+| TypeSafe | Modelos de avaliação Jev |
+| Cloudflare Workers AI | Modelos de pesos abertos, como GLM, DeepSeek, Gemma, Qwen e gpt-oss |
+
+## Autenticação
+
+Toda requisição se autentica com uma API key. A chave pode ser uma API key de usuário ou uma API key de space da empresa, e ela define o controle de acesso aos modelos e a cobrança.
+
+Em `/v1/chat/completions` e `/v1/models`, envie a chave no header `api-key`.
+
+```http
+api-key: <your-api-key>
+content-type: application/json
+```
+
+<Warning>
+Em `/v1/chat/completions` e `/v1/models`, o header é literalmente `api-key`. Não é `x-api-key`, nem `Authorization`, e não tem prefixo `Bearer` — envie o valor puro.
+</Warning>
+
+Os endpoints compatíveis com a Anthropic (`/v1/messages` e `/v1/messages/count_tokens`) também aceitam a chave no header `x-api-key` ou como bearer token, então os SDKs da Anthropic funcionam sem configuração extra de header.
+
+| Endpoint | Headers aceitos |
+| --- | --- |
+| `/v1/chat/completions`, `/v1/models` | `api-key` |
+| `/v1/messages`, `/v1/messages/count_tokens` | `api-key`, `x-api-key` ou `Authorization: Bearer <your-api-key>` |
+
+### Tipos de API key
+
+| Tipo | Onde fica | Comportamento |
+| --- | --- | --- |
+| API key de usuário | No seu perfil de usuário | As requisições rodam como esse usuário; o controle de acesso e a cobrança seguem a sua conta. |
+| API key de space | Em um space da empresa | As requisições rodam como o dono da empresa desse space; o controle de acesso e a cobrança seguem o space. |
+
+## Compatibilidade com SDKs
+
+Como os caminhos e payloads espelham os da OpenAI e da Anthropic, você pode reaproveitar SDKs existentes apontando o cliente para a URL base do FluxPrompt.
+
+<Note>
+Os SDKs da OpenAI enviam as credenciais no header `Authorization` por padrão. `/v1/chat/completions` espera o header `api-key`, então configure o cliente para enviar esse header (a maioria dos SDKs permite headers padrão personalizados). Os SDKs da Anthropic não precisam de mudança de header em `/v1/messages`, porque o endpoint aceita `x-api-key` e bearer tokens.
+</Note>
+
+## Próximos passos
+
+<CardGroup cols={2}>
+  <Card title="Chat completions" icon="message-square" href="/main-api/specific-features/pt-br/completions-api/chat-completions">
+    `POST /v1/chat/completions` — parâmetros da requisição, partes de conteúdo, chamada de ferramentas, cache de prompt, streaming, limites e a tabela de erros.
+  </Card>
+  <Card title="Messages" icon="messages-square" href="/main-api/specific-features/pt-br/completions-api/messages">
+    `POST /v1/messages` e `POST /v1/messages/count_tokens` — os endpoints compatíveis com a Anthropic.
+  </Card>
+  <Card title="Listar modelos" icon="list" href="/main-api/specific-features/pt-br/completions-api/list-models">
+    `GET /v1/models` — modelos disponíveis com tamanho de contexto e suporte a cache de prompt.
+  </Card>
+  <Card title="Como funciona" icon="route" href="/main-api/specific-features/pt-br/completions-api/how-it-works">
+    Como uma requisição percorre o FluxPrompt e como funciona a cobrança.
+  </Card>
+</CardGroup>
