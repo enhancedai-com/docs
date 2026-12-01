@@ -1,0 +1,212 @@
+---
+title: "Criar um agente"
+description: "POST /integrations/agents — crie um novo agente na pasta que você escolher, em um space de equipe ou na sua área privada, com criação opcional de pasta na mesma chamada."
+---
+
+Este endpoint cria um **novo agente** na pasta que você escolher — ou em uma pasta nova que você descreve pelo nome, em um space de equipe *ou* na sua área privada.
+
+| Método | Caminho |
+|--------|------|
+| `POST` | `/integrations/agents` |
+
+## Quando usar
+
+- Você está montando 50 agentes pequenos e não quer clicar pela interface 50 vezes.
+- Você tem um script que gera definições de agentes automaticamente.
+- A ferramenta de um colega precisa criar agentes em seu nome.
+- Você quer colocar um agente rápido nas suas notas privadas sem configurar um space antes.
+
+## As quatro formas de apontar para uma pasta
+
+Você sempre escolhe **onde** o agente fica combinando (a) onde a pasta está — space de equipe ou área privada — com (b) como você referencia a pasta — pelo ID ou pelo nome. Isso dá quatro combinações:
+
+| Cenário | Enviar `spaceId`? | Enviar `folderId` ou `folderName`? | Comportamento |
+|----------|-----------------|----------------------------------|----------|
+| Pasta existente em um space de equipe | sim | `folderId` | Usa essa pasta. O caminho clássico da v1.1. |
+| Pasta existente na sua área privada <Badge>v1.2</Badge> | **não** | `folderId` | Usa essa pasta privada. |
+| Pasta nova ou existente em um space de equipe, pelo nome <Badge>v1.2</Badge> | sim | `folderName` | Encontra ou cria a pasta nesse space. |
+| Pasta nova ou existente na sua área privada, pelo nome <Badge>v1.2</Badge> | **não** | `folderName` | Encontra ou cria a pasta na sua área privada. |
+
+<Info>
+Se você enviar **tanto** `folderId` quanto `folderName`, vale `folderId` e `folderName` é ignorado.
+</Info>
+
+## Coloque um flow em uma pasta privada
+
+<Badge>v1.2</Badge>
+
+Uma pasta privada é exatamente aquela que você viu com `"space": null` na resposta de [listar pastas](/main-api/specific-features/pt-br/integrations-api/list-folders). Para colocar um agente nela, **basta omitir `spaceId` do corpo da requisição**. Não envie `null`, não envie uma string vazia — deixe o campo de fora por completo:
+
+```json
+{
+  "name": "My Personal Bot",
+  "type": "agent",
+  "folderId": "9f2b3c4a-1111-2222-3333-444455556666"
+}
+```
+
+O agente vai parar nessa pasta privada e aparece na sua área pessoal na interface.
+
+## Crie uma pasta no mesmo passo
+
+<Badge>v1.2</Badge>
+
+Ainda não tem uma pasta de destino? Envie `folderName` em vez de `folderId`. A API procura uma pasta sua com esse nome no escopo; se nenhuma existir, ela cria uma e a usa:
+
+```json
+{
+  "name": "Daily Digest Agent",
+  "type": "agent",
+  "spaceId": "space-uuid-123",
+  "folderName": "Newsletters"
+}
+```
+
+- Se já existir uma pasta chamada "Newsletters" no space **Acme Corp**, ela é reutilizada (sem duplicata).
+- Se não existir, uma nova pasta "Newsletters" é criada dentro desse space e o agente é colocado nela.
+- Tire o `spaceId` para fazer o mesmo na sua área privada.
+
+Isso é **idempotente**: chamar 10 vezes com o mesmo `folderName` e `spaceId` cria a pasta uma vez e adiciona 10 agentes a ela.
+
+<Warning>
+**Nomes reservados bloqueados.** `"Shared"` e `"Default"` não podem ser usados como `folderName` — a API retorna **422 Unprocessable Entity**. Esses nomes são reservados pelo FluxPrompt para pastas gerenciadas pelo sistema.
+</Warning>
+
+## Monte a requisição
+
+<Steps>
+  <Step title="Abra uma nova aba no Postman">
+    Clique em **+ New Tab** ou pressione `Ctrl/Cmd + T`.
+  </Step>
+  <Step title="Defina o método e a URL">
+    Defina o método como **POST** e use:
+
+    ```text
+    {{baseUrl}}/integrations/agents
+    ```
+  </Step>
+  <Step title="Adicione os headers">
+    Na aba **Headers**:
+
+    | Key | Value |
+    |-----|-------|
+    | `api-key` | `{{apiKey}}` |
+    | `Content-Type` | `application/json` |
+  </Step>
+  <Step title="Adicione o corpo">
+    Na aba **Body**, escolha **raw** e selecione **JSON** no menu à direita. Cole um dos exemplos de corpo abaixo.
+  </Step>
+  <Step title="Envie">
+    Clique em **Send**.
+  </Step>
+</Steps>
+
+## Campos do corpo da requisição
+
+<ParamField body="name" type="string" required>
+  O nome mostrado na interface do FluxPrompt.
+</ParamField>
+
+<ParamField body="type" type="string" required>
+  `"agent"` ou `"chat"`.
+
+  - `"agent"` cria um template padrão de gerador de texto.
+  - `"chat"` cria um template de Basic Chatbot.
+</ParamField>
+
+<ParamField body="spaceId" type="string (uuid)">
+  O space em que este flow fica. **Omita para apontar para a sua área privada.** <Badge>v1.2: agora opcional</Badge>
+</ParamField>
+
+<ParamField body="folderId" type="string (uuid)">
+  Uma pasta existente. Obrigatório, *a menos que* você informe `folderName`. Vale sobre `folderName` se os dois forem enviados.
+</ParamField>
+
+<ParamField body="folderName" type="string">
+  Nome da pasta. Encontra ou cria dentro do escopo. Obrigatório, *a menos que* você informe `folderId`. Não pode ser `"Shared"` nem `"Default"`. <Badge>v1.2</Badge>
+</ParamField>
+
+<ParamField body="content" type="object">
+  Se você já tem um JSON de flow personalizado, cole-o aqui como `{ nodes: [...], edges: [...] }`. Se omitido, é usado um template padrão.
+</ParamField>
+
+<Warning>
+Você precisa enviar **pelo menos um** entre `folderId` / `folderName`. Não enviar nenhum dos dois retorna **400 Bad Request**.
+</Warning>
+
+## Exemplos de corpo
+
+<Tabs>
+  <Tab title="A) Pasta existente em um space">
+    Estilo clássico da v1.1:
+
+    ```json
+    {
+      "name": "My First Programmatic Agent",
+      "type": "agent",
+      "spaceId": "space-uuid-123",
+      "folderId": "1a2b3c4d-aaaa-bbbb-cccc-ddddeeeeffff"
+    }
+    ```
+  </Tab>
+  <Tab title="B) Pasta privada existente">
+    <Badge>v1.2</Badge>
+
+    ```json
+    {
+      "name": "Personal Note-Taker",
+      "type": "agent",
+      "folderId": "9f2b3c4a-1111-2222-3333-444455556666"
+    }
+    ```
+  </Tab>
+  <Tab title="C) Pasta na mesma chamada, em um space">
+    <Badge>v1.2</Badge> — encontra ou cria a pasta:
+
+    ```json
+    {
+      "name": "Newsletter Drafter",
+      "type": "chat",
+      "spaceId": "space-uuid-123",
+      "folderName": "Newsletters"
+    }
+    ```
+  </Tab>
+  <Tab title="D) Pasta na mesma chamada, privada">
+    <Badge>v1.2</Badge> — encontra ou cria na sua área privada:
+
+    ```json
+    {
+      "name": "Quick Summary Bot",
+      "type": "agent",
+      "folderName": "Inbox"
+    }
+    ```
+  </Tab>
+</Tabs>
+
+## Exemplo de resposta
+
+```json
+{
+  "status": "success",
+  "flowId": "newly-created-agent-uuid"
+}
+```
+
+O agente já aparece na interface do FluxPrompt — abra-o e você verá um template padrão "AI Text Generator" (para `type: "agent"`) ou um template de Basic Chatbot (para `type: "chat"`).
+
+## Escolhendo entre `agent` e `chat`
+
+| Tipo | Ideal para |
+|------|----------|
+| **`agent`** | Agentes de uma única execução. Você envia as entradas e recebe uma resposta. "Resuma este documento", "extraia dados deste e-mail" etc. |
+| **`chat`** | Agentes conversacionais com memória. "Bot de suporte", "assistente de helpdesk". |
+
+Escolha o que corresponde à experiência que você quer. Você pode mudar tudo depois na interface.
+
+## Próximo passo
+
+<Card title="Obter o JSON completo de um agente" icon="file-json" href="/main-api/specific-features/pt-br/integrations-api/get-agent">
+  Inspecione ou guarde um backup do agente que você acabou de criar.
+</Card>

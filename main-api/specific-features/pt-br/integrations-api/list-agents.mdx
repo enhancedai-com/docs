@@ -1,0 +1,154 @@
+---
+title: "Listar agentes"
+description: "GET /integrations/agents — liste todos os agentes e chatbots a que você tem acesso, com as URLs de API, webhook e socket de chatbot prontas para uso."
+---
+
+Este endpoint mostra todos os agentes a que você tem acesso, com as **URLs prontas para uso** para chamá-los como APIs ou webhooks. Sem ele, você precisaria abrir o FluxPrompt, encontrar cada agente, copiar o `flowId` dele nas configurações do **Flow Global Node** e colar na sua ferramenta. Com ele, você recebe todas as URLs de uma vez.
+
+| Método | Caminho |
+|--------|------|
+| `GET` | `/integrations/agents` |
+
+## Monte a requisição
+
+<Steps>
+  <Step title="Abra uma nova aba no Postman">
+    Clique em **+ New Tab** ou pressione `Ctrl/Cmd + T`.
+  </Step>
+  <Step title="Defina o método e a URL">
+    Defina o método como **GET** e cole:
+
+    ```text
+    {{baseUrl}}/integrations/agents
+    ```
+  </Step>
+  <Step title="Adicione o header da API key">
+    Na aba **Headers**:
+
+    | Key | Value |
+    |-----|-------|
+    | `api-key` | `{{apiKey}}` |
+  </Step>
+  <Step title="Envie">
+    Clique em **Send**.
+  </Step>
+</Steps>
+
+## Parâmetros de query
+
+<ParamField query="name" type="string">
+  Busca por trecho do nome do agente, sem diferenciar maiúsculas de minúsculas. Por exemplo, `?name=bot` encontra "Support Bot", "ChatBot 2025" e "BotAgent". <Badge>v1.2</Badge>
+</ParamField>
+
+<ParamField query="search" type="string" deprecated>
+  Alias obsoleto de `name`. Integrações existentes que usam `?search=` continuam funcionando, mas código novo deve usar `?name=`. Se os dois forem enviados, vale `name`.
+</ParamField>
+
+<Info>
+**Migrando da v1.1?** A antiga query `?search=` continua aceita como alias obsoleto. Se você a usa no Zapier ou em um script, a sua integração continua funcionando — mas código novo deve usar `?name=`.
+</Info>
+
+## Exemplo de resposta
+
+```json
+{
+  "agents": [
+    {
+      "id": "flow-uuid-1",
+      "name": "Marketing Helper",
+      "isChatbot": false,
+      "isWebhook": false,
+      "space": { "id": "space-uuid-123", "name": "Acme Corp" },
+      "endpoints": {
+        "api":     "https://api.fluxprompt.ai/flux/api-v2?flowId=flow-uuid-1",
+        "webhook": "https://api.fluxprompt.ai/flux/api-v2-webhook?flowId=flow-uuid-1"
+      }
+    },
+    {
+      "id": "flow-uuid-2",
+      "name": "Support Bot",
+      "isChatbot": true,
+      "isWebhook": false,
+      "space": null,
+      "endpoints": {
+        "api":            "https://api.fluxprompt.ai/flux/api-v2?flowId=flow-uuid-2",
+        "webhook":        "https://api.fluxprompt.ai/flux/api-v2-webhook?flowId=flow-uuid-2",
+        "chatbotSocket":  "https://api.fluxprompt.ai/flux/chatbot-api-socket?flowId=flow-uuid-2"
+      }
+    }
+  ]
+}
+```
+
+## Campos da resposta
+
+<ResponseField name="agents" type="object[]">
+  Todos os agentes a que você tem acesso.
+
+  <Expandable title="agent">
+    <ResponseField name="id" type="string (uuid)">
+      O ID único do agente. É o mesmo `flowId` mostrado na interface do Flow Global Node.
+    </ResponseField>
+    <ResponseField name="name" type="string">
+      O nome de exibição do agente.
+    </ResponseField>
+    <ResponseField name="isChatbot" type="boolean">
+      `true` quando o agente foi construído como chatbot.
+    </ResponseField>
+    <ResponseField name="isWebhook" type="boolean">
+      `true` quando o agente foi marcado como webhook.
+    </ResponseField>
+    <ResponseField name="space" type="object | null">
+      O space de equipe em que o agente fica, ou `null` se ele for pessoal.
+    </ResponseField>
+    <ResponseField name="endpoints" type="object">
+      URLs prontas para uso para chamar o agente.
+
+      <Expandable title="endpoints">
+        <ResponseField name="api" type="string">
+          URL para **executar o agente de forma síncrona** — você espera pela resposta.
+        </ResponseField>
+        <ResponseField name="webhook" type="string">
+          URL para **executar de forma assíncrona** — o sistema responde depois, chamando uma URL que você informa.
+        </ResponseField>
+        <ResponseField name="chatbotSocket" type="string">
+          URL para conversar com o agente como **chatbot**. Só aparece quando `isChatbot` é `true`.
+        </ResponseField>
+      </Expandable>
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+## Filtre pelo nome
+
+<Badge>v1.2</Badge>
+
+Se você tem muitos agentes e quer encontrar um pelo nome, acrescente `?name=<text>` à URL:
+
+```text
+{{baseUrl}}/integrations/agents?name=marketing
+```
+
+Isso retorna só os agentes cujo nome **contém** o texto digitado (sem diferenciar maiúsculas de minúsculas).
+
+<Tip>
+Em vez de editar a URL, clique na aba **Params** ao lado de **Headers** no Postman e adicione uma linha:
+
+| Key | Value |
+|-----|-------|
+| `name` | `marketing` |
+</Tip>
+
+## O que você pode fazer com as URLs
+
+Você pode copiar qualquer URL de `endpoints` e usá-la para executar o agente a partir da sua ferramenta, da sua planilha, do Zapier, do n8n etc.
+
+<Note>
+A chamada dessas URLs de execução está documentada à parte, nas configurações do Flow Global Node de cada flow (procure o botão **Copy API Schema**). O schema explica o corpo da requisição para aquele flow específico.
+</Note>
+
+## Próximo passo
+
+<Card title="Criar um agente" icon="plus" href="/main-api/specific-features/pt-br/integrations-api/create-agent">
+  Crie um novo flow por programação — com criação opcional de pasta na mesma chamada.
+</Card>

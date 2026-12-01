@@ -22,14 +22,6 @@
     "main-api/specific-features/completions-api/messages",
     "main-api/specific-features/completions-api/list-models",
     "main-api/specific-features/completions-api/completion-logs",
-    "main-api/specific-features/completions-api/token-usage-dashboard",
-    "main-api/specific-features/integrations-api/overview",
-    "main-api/specific-features/integrations-api/list-folders",
-    "main-api/specific-features/integrations-api/list-agents",
-    "main-api/specific-features/integrations-api/create-agent",
-    "main-api/specific-features/integrations-api/get-agent",
-    "main-api/specific-features/integrations-api/update-agent",
-    "main-api/specific-features/integrations-api/companion-docs",
-    "main-api/specific-features/integrations-api/errors-and-tips"
+    "main-api/specific-features/completions-api/token-usage-dashboard"
   ]
 }

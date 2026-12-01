@@ -474,14 +474,14 @@
                 "public": true,
                 "pages": [
                   "main-api/specific-features/pt-br/external-api-endpoints",
-                  "main-api/specific-features/integrations-api/overview",
-                  "main-api/specific-features/integrations-api/list-folders",
-                  "main-api/specific-features/integrations-api/list-agents",
-                  "main-api/specific-features/integrations-api/create-agent",
-                  "main-api/specific-features/integrations-api/get-agent",
-                  "main-api/specific-features/integrations-api/update-agent",
-                  "main-api/specific-features/integrations-api/companion-docs",
-                  "main-api/specific-features/integrations-api/errors-and-tips"
+                  "main-api/specific-features/pt-br/integrations-api/overview",
+                  "main-api/specific-features/pt-br/integrations-api/list-folders",
+                  "main-api/specific-features/pt-br/integrations-api/list-agents",
+                  "main-api/specific-features/pt-br/integrations-api/create-agent",
+                  "main-api/specific-features/pt-br/integrations-api/get-agent",
+                  "main-api/specific-features/pt-br/integrations-api/update-agent",
+                  "main-api/specific-features/pt-br/integrations-api/companion-docs",
+                  "main-api/specific-features/pt-br/integrations-api/errors-and-tips"
                 ]
               },
               {

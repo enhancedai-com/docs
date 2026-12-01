@@ -1,0 +1,208 @@
+---
+title: "Visão geral da Integrations API"
+description: "Guia passo a passo da Integrations API do FluxPrompt: liste pastas e agentes, crie flows e faça o ciclo completo do JSON do agente sem escrever código."
+---
+
+A Integrations API é um pequeno conjunto de endpoints HTTP que permite criar flows, listar pastas e agentes, buscar e atualizar o JSON completo de um agente e descobrir as URLs dos seus agentes e chatbots de fora da interface do FluxPrompt.
+
+Este guia foi escrito para quem **não tem experiência com programação**. A única ferramenta de que você precisa é o [Postman](https://www.postman.com/downloads/), que é gratuito.
+
+## O que você vai aprender
+
+<CardGroup cols={2}>
+  <Card title="O que é uma API, em linguagem simples" icon="book-open">
+    Endpoints, requisições, respostas e API keys explicados sem jargão.
+  </Card>
+  <Card title="Como instalar o Postman" icon="download">
+    Configure o Postman uma vez e reutilize as requisições para sempre como uma Collection.
+  </Card>
+  <Card title="Como chamar cada endpoint" icon="terminal">
+    Liste pastas, liste agentes, crie agentes e faça o ciclo completo do JSON do agente.
+  </Card>
+  <Card title="Como ler as respostas" icon="message-square">
+    Entenda cada campo, os erros comuns e o que fazer quando algo falha.
+  </Card>
+</CardGroup>
+
+## Novidades da v1.4
+
+<Info>
+A versão 1.4 adiciona a documentação companheira: um documento markdown anexado a cada agente, pasta, space, organização e à sua própria conta de usuário.
+</Info>
+
+- **Leia, substitua e atualize a documentação** — 15 novos endpoints, cinco escopos (`agents/:id`, `folders/:id`, `spaces/:id`, `organizations/:id`, `me`) × três verbos (`GET`, `PUT`, `POST .../regenerate`). Veja [documentação companheira](/main-api/specific-features/pt-br/integrations-api/companion-docs).
+- **As respostas são markdown puro** — esses endpoints respondem com `text/markdown`, não JSON. No Postman, leia-as na aba **Raw**.
+- **Atualizar nunca sobrescreve o seu texto** — `regenerate` reescreve só as seções de ficha técnica que a plataforma mantém (ids, membros, entradas, status de execução) e deixa intacto tudo o que você escreveu.
+- **O JSON do agente agora traz o documento embutido** — `GET /integrations/agents/:id` retorna um campo `documentation` com o mesmo markdown, então uma chamada entrega os dois.
+- **Regras de admin nos escopos mais amplos** — escrever o documento de um space exige ser admin do space ou da organização; escrever o documento de uma organização exige ser admin da organização, e uma API key de space é recusada de imediato.
+
+## Novidades da v1.3
+
+<Info>
+A versão 1.3 adiciona um fluxo completo de leitura e atualização de agentes, além de melhorias de usabilidade baseadas no feedback contínuo dos usuários.
+</Info>
+
+- **Leia o JSON completo de um agente** — `GET /integrations/agents/:id` retorna os nodes e edges do agente, prontos para inspecionar, comparar ou guardar como backup.
+- **Atualize um agente por programação** — `PATCH /integrations/agents/:id` muda o nome e/ou substitui todo o conteúdo de nodes+edges. Faz o ciclo completo com o `GET`.
+- **Coloque um flow na sua pasta privada** — `spaceId` agora é opcional. Omita-o para apontar para a sua área pessoal (as mesmas pastas que aparecem com `space: null` na listagem).
+- **Crie pastas na mesma chamada** — envie `folderName` em vez de `folderId` para encontrar ou criar a pasta de uma vez. Não é preciso uma segunda requisição.
+- **Encontre pastas e agentes pelo nome** — os dois endpoints de listagem aceitam `?name=<text>` para filtrar por trecho do nome, sem diferenciar maiúsculas de minúsculas. O antigo parâmetro `?search=` continua funcionando como alias obsoleto.
+- **Os mesmos IDs da interface** — o `spaceId` que você envia é exatamente o UUID do space que o FluxPrompt mostra no front end. Sem tradução, sem ID separado.
+
+## Glossário
+
+Três termos que você vai ver em todo este guia:
+
+| Termo | Significado simples |
+|------|---------------|
+| **Endpoint** | Um único endereço web que você pode chamar para pedir ao sistema que faça algo, como `GET /integrations/folders`. |
+| **API key** | Uma longa sequência secreta que prova que é mesmo você quem está chamando a API. Como uma senha, mas para software. |
+| **Requisição / Resposta** | Uma *requisição* é o que você envia. Uma *resposta* é o que o servidor devolve. |
+| **Space** | Uma área de equipe dentro do FluxPrompt. Pastas e flows podem ficar dentro de um space ou fora de qualquer space (privados). |
+| **Pasta privada** | Uma pasta que fica na sua área pessoal, e não em um space de equipe. Aparece como `space: null` nas respostas da API. |
+| **JSON do agente** | A estrutura completa de um agente: nome, tipo, localização e os arrays `nodes` e `edges` que definem o comportamento dele. |
+
+## Antes de começar
+
+Você vai precisar de:
+
+- Uma **conta no FluxPrompt**. Você nem precisa ter uma pasta ainda — dá para criar uma na própria chamada da API.
+- Uma **API key** (explicada abaixo).
+- O **aplicativo desktop do Postman** instalado. A versão web também funciona.
+
+## Passo 1 — Encontre a sua API key
+
+A sua API key é o que prova que você é você. Existem dois tipos:
+
+| Tipo | Onde fica | Quando usar |
+|------|----------------|-------------|
+| **API key de usuário** | No seu perfil de usuário | Quando você quer acesso completo a tudo o que vê no FluxPrompt. |
+| **API key de space** | Em um space específico | Quando você quer uma chave que só enxerga aquele space, por exemplo para uma integração de terceiros. |
+
+### Copie a sua API key de usuário
+
+<Steps>
+  <Step title="Entre no FluxPrompt">
+    Abra o app e faça login com a sua conta.
+  </Step>
+  <Step title="Abra o seu perfil">
+    Clique na sua **foto de perfil** no canto superior direito.
+  </Step>
+  <Step title="Abra as configurações de API">
+    Vá até **Settings → API**.
+  </Step>
+  <Step title="Copie a chave">
+    Clique em **Copy** ao lado da sua chave.
+  </Step>
+</Steps>
+
+<Warning>
+Qualquer pessoa com a sua API key pode agir como você. Trate-a como uma senha — nunca cole em um site público, nunca faça commit dela em um repositório Git e nunca a mostre em capturas de tela.
+</Warning>
+
+## Passo 2 — Configure o Postman
+
+O Postman é um aplicativo desktop gratuito que permite chamar APIs clicando em botões em vez de escrever código.
+
+### Instale o Postman
+
+<Steps>
+  <Step title="Baixe o instalador">
+    Acesse [postman.com/downloads](https://www.postman.com/downloads/) e clique no botão de download do seu sistema operacional.
+  </Step>
+  <Step title="Execute o instalador">
+    Abra o Postman quando a instalação terminar.
+  </Step>
+  <Step title="Entre ou pule">
+    Você pode se cadastrar com um e-mail ou pular e usar o Postman como convidado.
+  </Step>
+</Steps>
+
+### Salve a sua API key como variável
+
+Para não colar a chave em cada requisição, guarde-a como variável de ambiente.
+
+<Steps>
+  <Step title="Abra o painel de ambientes">
+    Na barra lateral esquerda, clique em **Environments** (o ícone em forma de olho).
+  </Step>
+  <Step title="Crie o ambiente">
+    Clique em **+ Create Environment** e dê o nome `FluxPrompt`.
+  </Step>
+  <Step title="Adicione as variáveis">
+    Adicione duas linhas:
+
+    | Variável | Tipo | Valor inicial |
+    |----------|------|---------------|
+    | `apiKey` | secret | (cole a sua API key) |
+    | `baseUrl` | default | `https://api.fluxprompt.ai` |
+  </Step>
+  <Step title="Salve e selecione">
+    Clique em **Save**. No canto superior direito, clique no menu que diz "No environment" e selecione **FluxPrompt**.
+  </Step>
+</Steps>
+
+A partir de agora, sempre que você escrever `{{apiKey}}` ou `{{baseUrl}}` no Postman, eles são substituídos automaticamente pelos valores reais.
+
+<Tip>
+Use `https://api.fluxprompt.ai` para produção. Se a sua equipe usa um ambiente de staging ou de desenvolvimento, pergunte qual URL usar — provavelmente `https://api-staging.fluxprompt.ai` ou `https://api-dev.fluxprompt.ai`.
+</Tip>
+
+## Referência dos endpoints
+
+Com o Postman configurado, siga as páginas de endpoint abaixo, em ordem. Cada uma parte do passo anterior.
+
+<CardGroup cols={2}>
+  <Card title="Listar pastas" icon="folder" href="/main-api/specific-features/pt-br/integrations-api/list-folders">
+    `GET /integrations/folders` — veja todas as pastas em que você pode escrever, incluindo as privadas.
+  </Card>
+  <Card title="Listar agentes" icon="bot" href="/main-api/specific-features/pt-br/integrations-api/list-agents">
+    `GET /integrations/agents` — descubra todos os seus agentes e as URLs de API e webhook prontas para uso.
+  </Card>
+  <Card title="Criar um agente" icon="plus" href="/main-api/specific-features/pt-br/integrations-api/create-agent">
+    `POST /integrations/agents` — crie um flow por programação, com criação opcional de pasta na mesma chamada.
+  </Card>
+  <Card title="Obter um agente" icon="file-json" href="/main-api/specific-features/pt-br/integrations-api/get-agent">
+    `GET /integrations/agents/:id` — busque o JSON completo do agente para backup, auditoria ou edição em ciclo completo.
+  </Card>
+  <Card title="Atualizar um agente" icon="pencil" href="/main-api/specific-features/pt-br/integrations-api/update-agent">
+    `PATCH /integrations/agents/:id` — renomeie um agente ou substitua todo o conteúdo de nodes+edges.
+  </Card>
+  <Card title="Documentação companheira" icon="file-text" href="/main-api/specific-features/pt-br/integrations-api/companion-docs">
+    Leia, substitua e atualize o documento markdown anexado a um agente, pasta, space, organização ou a você mesmo.
+  </Card>
+  <Card title="Erros e dicas" icon="life-buoy" href="/main-api/specific-features/pt-br/integrations-api/errors-and-tips">
+    Erros HTTP comuns, solução de problemas, perguntas frequentes e onde buscar mais ajuda.
+  </Card>
+  <Card title="Todos os endpoints externos" icon="list" href="/main-api/specific-features/pt-br/external-api-endpoints">
+    Todos os endpoints que a sua API key alcança, em toda a plataforma.
+  </Card>
+</CardGroup>
+
+## Referência rápida de URLs
+
+Você vai usar estas o tempo todo:
+
+| O quê | Método | URL |
+|------|--------|-----|
+| Listar pastas | `GET` | `{{baseUrl}}/integrations/folders` |
+| Listar pastas pelo nome | `GET` | `{{baseUrl}}/integrations/folders?name=<text>` |
+| Listar agentes (com os endpoints deles) | `GET` | `{{baseUrl}}/integrations/agents` |
+| Buscar agentes pelo nome | `GET` | `{{baseUrl}}/integrations/agents?name=<text>` |
+| Buscar agentes pelo nome (obsoleto) | `GET` | `{{baseUrl}}/integrations/agents?search=<text>` |
+| Criar um agente | `POST` | `{{baseUrl}}/integrations/agents` |
+| Obter o JSON completo de um agente | `GET` | `{{baseUrl}}/integrations/agents/<id>` |
+| Atualizar um agente | `PATCH` | `{{baseUrl}}/integrations/agents/<id>` |
+| Ler a documentação de um agente | `GET` | `{{baseUrl}}/integrations/agents/<id>/documentation` |
+| Substituir a documentação de um agente | `PUT` | `{{baseUrl}}/integrations/agents/<id>/documentation` |
+| Atualizar a documentação de um agente | `POST` | `{{baseUrl}}/integrations/agents/<id>/documentation/regenerate` |
+| Ler a documentação de uma pasta | `GET` | `{{baseUrl}}/integrations/folders/<id>/documentation` |
+| Ler a documentação de um space | `GET` | `{{baseUrl}}/integrations/spaces/<id>/documentation` |
+| Ler a documentação de uma organização | `GET` | `{{baseUrl}}/integrations/organizations/<id>/documentation` |
+| Ler a sua própria documentação | `GET` | `{{baseUrl}}/integrations/me/documentation` |
+
+Pastas, spaces, organizações e `me` aceitam os mesmos três verbos que os agentes — a tabela completa com 15 linhas está na página de [documentação companheira](/main-api/specific-features/pt-br/integrations-api/companion-docs).
+
+<Note>
+Versão do documento: **1.4**. Adiciona os 15 endpoints de documentação companheira (`GET`/`PUT`/`POST .../regenerate` para `agents/:id`, `folders/:id`, `spaces/:id`, `organizations/:id` e `me`) e o campo `documentation` no JSON do agente. Mantém a v1.3 (`GET`/`PATCH /integrations/agents/:id`) e a v1.2 (`spaceId` opcional, `folderName` com encontrar-ou-criar, filtro `?name=` nos endpoints de listagem, `?search=` mantido como alias obsoleto).
+</Note>
