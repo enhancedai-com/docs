@@ -1,0 +1,270 @@
+---
+title: "Integração com o QuickBooks"
+description: "Leia faturas, clientes, pagamentos, despesas e relatórios financeiros do QuickBooks Online, e crie faturas, clientes, pagamentos, despesas e lançamentos contábeis a partir dos seus flows."
+tag: "WIP"
+---
+
+<Warning>
+  **🚧 Ainda não está em produção.** Este provedor está completo nas branches de desenvolvimento — adapter do
+  worker, adapter do back, config de provedor do front e o valor `quickbooks` no enum
+  `user_integrations.provider` —, mas nenhuma release de produção o incluiu. Em produção, o enum
+  não aceita `quickbooks`, então nem dá para salvar a conexão lá. Tudo o que está abaixo descreve o
+  comportamento que você tem em dev.
+</Warning>
+
+## Visão geral
+
+A integração com o QuickBooks conecta um flow a uma empresa do QuickBooks Online. O modo pull consulta registros e relatórios contábeis e os traz para o flow. O modo push grava transações de volta no QuickBooks.
+
+| Recurso | Modo | Descrição |
+|---|---|---|
+| Faturas | Pull | Consulta faturas, opcionalmente por cliente, intervalo de datas e status derivado |
+| Clientes | Pull | Consulta a lista de clientes |
+| Pagamentos | Pull | Consulta pagamentos recebidos, opcionalmente por cliente |
+| Despesas | Pull | Consulta transações de despesa (a entidade `Purchase` do QuickBooks) |
+| Contas | Pull | Consulta o plano de contas |
+| Fornecedores | Pull | Consulta a lista de fornecedores |
+| Relatório de lucros e perdas | Pull | Gera o relatório Profit and Loss de um período |
+| Relatório de balanço patrimonial | Pull | Gera o relatório Balance Sheet de um período |
+| Criar fatura | Push | Cria uma fatura para um cliente, com itens de linha |
+| Atualizar fatura | Push | Atualiza uma fatura existente |
+| Criar cliente | Push | Cria um cliente |
+| Criar lançamento contábil | Push | Cria um lançamento contábil (journal entry) balanceado |
+| Criar pagamento | Push | Registra um pagamento de cliente, opcionalmente aplicado a uma fatura |
+| Criar despesa | Push | Registra uma despesa paga a partir de uma conta bancária ou de cartão de crédito |
+
+<Warning>
+Esta integração ainda não pode ser usada. Ela exige um app de desenvolvedor da Intuit que ainda não foi criado para o FluxPrompt, então nenhuma conexão com o QuickBooks pode ser estabelecida em nenhum ambiente. Veja **Pré-requisitos e credenciais** abaixo.
+</Warning>
+
+## Como funciona por dentro
+
+### Mecânica do OAuth
+
+O QuickBooks usa OAuth 2.0 com o escopo `com.intuit.quickbooks.accounting`. A URL de instalação aponta para `appcenter.intuit.com/connect/oauth2` e leva um `state` em base64url com o seu id de usuário. Os tokens são trocados e renovados em `oauth.platform.intuit.com/oauth2/v1/tokens/bearer` usando autenticação HTTP Basic com o client id e o secret do app, e um corpo form-encoded — não JSON.
+
+Duas propriedades dos tokens da Intuit determinam todo o resto:
+
+- **O access token dura uma hora.** Diferente do Slack ou do Notion, a renovação não é um caminho raro. Qualquer flow que roda com uma conexão de mais de uma hora renova o token primeiro.
+- **O refresh token muda a cada uso** e expira sozinho depois de cerca de 100 dias. Cada renovação retorna um novo refresh token que substitui o armazenado. Uma conexão que fica sem uso além desse prazo precisa ser reconectada manualmente.
+
+### O id da empresa (realmId)
+
+Toda chamada à API do QuickBooks é restrita a uma empresa: o caminho base é `/v3/company/{realmId}`. A Intuit retorna esse `realmId` como um **parâmetro de query separado no callback do OAuth**, não dentro da resposta do token, então o código de autorização sozinho não basta para concluir uma conexão. O FluxPrompt repassa os parâmetros extras do callback ao adapter, que guarda o realm como provider account id da conexão e nos metadados da conexão.
+
+### Sandbox e produção são hosts diferentes
+
+A Intuit serve empresas sandbox a partir de `sandbox-quickbooks.api.intuit.com` e empresas reais a partir de `quickbooks.api.intuit.com`. O ambiente é registrado nos metadados da conexão quando você conecta e é lido de lá em tempo de execução, com prioridade sobre a configuração do próprio servidor. Uma conexão feita com uma empresa sandbox continua falando com o host sandbox mesmo que o servidor passe a apontar para produção depois, porque essa empresa sandbox não existe em produção.
+
+### Como o pull funciona
+
+Os seis tipos de registro são lidos pelo endpoint de query do QuickBooks, com a sintaxe parecida com SQL dele. Os filtros são montados no servidor:
+
+- **Intervalo de datas** se aplica a `TxnDate` nas transações (faturas, pagamentos, despesas) e a `MetaData.LastUpdatedTime` nas listas de nomes (clientes, fornecedores, contas), porque registros de listas de nomes não têm data de transação.
+- **Filtro de cliente** só se aplica a faturas e pagamentos, as duas entidades que têm um `CustomerRef`. As despesas referenciam um fornecedor.
+- **Limite** tem padrão 100 e máximo 1000.
+
+Os dois relatórios usam os endpoints de relatório dedicados e aceitam um intervalo de datas explícito ou uma macro de período como `This Fiscal Year-to-date`. O intervalo explícito prevalece quando os dois estão definidos. As respostas dos relatórios são estruturas de linhas aninhadas, não listas de registros, então têm um formato de saída diferente dos seis tipos de registro.
+
+<Note>
+O QuickBooks não tem campo de status de fatura. **Paid**, **Open** e **Overdue** são derivados do saldo e da data de vencimento da fatura: paga significa saldo zero, aberta significa saldo positivo, vencida significa saldo positivo com data de vencimento no passado. **Voided** não pode ser consultado — o QuickBooks zera uma fatura anulada em vez de marcá-la —, então ela é identificada depois por total zero e saldo zero. Uma fatura legitimamente de valor zero também passa nesse teste.
+</Note>
+
+### Como o push funciona
+
+Cada ação valida os campos obrigatórios dela, monta o corpo da entidade do QuickBooks e o envia. Vale conhecer três detalhes:
+
+- **Os valores são em dólares, não em centavos.** O QuickBooks trabalha em unidades de moeda, então não há conversão. Isso é diferente do Stripe, em que valores informados em dólares são convertidos para centavos.
+- **Os itens de linha têm tipo por ação.** As linhas de fatura são linhas de venda e podem referenciar um item de produto ou serviço, com a quantidade convertida em preço unitário. As linhas de despesa são baseadas em conta e exigem uma conta de despesa. As linhas de lançamento contábil exigem uma conta e um tipo de lançamento, débito ou crédito.
+- **Um lançamento contábil precisa estar balanceado.** Débitos e créditos são somados antes da requisição, e uma diferença é rejeitada localmente, com os dois totais na mensagem, em vez de ser enviada ao QuickBooks para falhar lá.
+
+**Atualizar fatura busca o `SyncToken` para você.** O QuickBooks exige o token de versão atual do registro em qualquer atualização. O adapter lê a fatura logo antes de gravar e usa o token que encontra, então o campo nunca aparece no nó. Por padrão, a atualização é parcial e muda só os campos que você preencheu; informar itens de linha muda para uma atualização completa que substitui as linhas existentes.
+
+### Armazenamento de credenciais
+
+Os access e refresh tokens ficam na linha da conexão, e o realm e o ambiente ficam nos metadados dela. Não há credenciais de API key separadas — o QuickBooks é só OAuth.
+
+## Pré-requisitos e credenciais
+
+O QuickBooks exige um app registrado no portal de desenvolvedores da Intuit. Esse app ainda não existe para o FluxPrompt e, até um administrador criá-lo e configurar o servidor, o fluxo de conexão não consegue começar.
+
+<Steps>
+<Step title="Crie uma conta de desenvolvedor na Intuit">
+Entre em [developer.intuit.com](https://developer.intuit.com).
+</Step>
+<Step title="Crie um app com o escopo de contabilidade">
+Crie um app e habilite o escopo **com.intuit.quickbooks.accounting**. Contabilidade é o único escopo que esta integração usa.
+</Step>
+<Step title="Registre a URI de redirecionamento">
+Adicione o callback de integração do FluxPrompt para o QuickBooks como URI de redirecionamento. Ela precisa corresponder exatamente, incluindo o esquema e qualquer segmento final do caminho.
+</Step>
+<Step title="Copie o client id e o secret">
+Cada app tem chaves separadas de desenvolvimento e de produção. Copie o par do ambiente que você pretende usar e anote qual é.
+</Step>
+<Step title="Entregue as chaves a um administrador">
+O client id, o client secret e o ambiente precisam ser configurados na API e no worker. Os dois precisam deles: o worker renova os tokens durante as execuções dos flows.
+</Step>
+</Steps>
+
+<Warning>
+Chaves de sandbox e de produção não são intercambiáveis, e as empresas também não. Uma chave de sandbox só alcança uma empresa sandbox. Conecte no ambiente que você realmente pretende usar, porque trocar depois significa reconectar.
+</Warning>
+
+## Conectando no FluxPrompt
+
+<Steps>
+<Step title="Adicione o nó Third Party Integration">
+Abra o seletor de nós no seu flow e adicione o nó **Third Party Integration** (tipo de nó `thirdPartyIntegration`).
+</Step>
+<Step title="Selecione o QuickBooks">
+Escolha o QuickBooks como provedor. O card de conexão aparece.
+</Step>
+<Step title="Autorize com a Intuit">
+Inicie a conexão. A Intuit pede que você entre e escolha qual empresa conectar. A empresa que você escolher é a que todas as requisições vão usar.
+</Step>
+<Step title="Confirme o estado conectado">
+O card mostra o estado conectado assim que o callback termina. Os campos de pull e push ficam disponíveis.
+</Step>
+</Steps>
+
+## Referência de pull
+
+Selecione um **Object** e preencha os filtros. Todos os filtros são opcionais, salvo indicação.
+
+### Faturas
+
+| Campo | Tipo | Observações |
+|---|---|---|
+| Date from / Date to | Data | Filtra pela data da transação |
+| Status | Seleção | Open, Overdue, Paid, Voided — derivado, veja a nota acima |
+| Customer | Seletor com busca | Restringe a um cliente |
+| Limit | Número | Padrão 100, máximo 1000 |
+
+### Clientes
+
+| Campo | Tipo | Observações |
+|---|---|---|
+| Date from / Date to | Data | Filtra pela hora da última atualização |
+| Limit | Número | Padrão 100, máximo 1000 |
+
+### Pagamentos
+
+| Campo | Tipo | Observações |
+|---|---|---|
+| Date from / Date to | Data | Filtra pela data da transação |
+| Customer | Seletor com busca | Restringe a um cliente |
+| Limit | Número | Padrão 100, máximo 1000 |
+
+### Despesas
+
+Lê a entidade `Purchase` do QuickBooks. Filtra pela data da transação, com um limite. As despesas referenciam um fornecedor, não um cliente, então o filtro de cliente não é oferecido.
+
+### Contas
+
+Lê o plano de contas. Filtra pela hora da última atualização, com um limite.
+
+### Fornecedores
+
+Lê a lista de fornecedores. Filtra pela hora da última atualização, com um limite.
+
+### Relatório de lucros e perdas
+
+| Campo | Tipo | Observações |
+|---|---|---|
+| Report period | Seleção | Uma macro de período como `This Fiscal Year-to-date` |
+| Date from / Date to | Data | Um intervalo explícito; substitui a macro de período |
+
+### Relatório de balanço patrimonial
+
+Mesmos campos do relatório de lucros e perdas.
+
+## Referência de push
+
+Selecione uma **Action** e preencha os campos dela.
+
+### Criar fatura
+
+| Campo | Obrigatório | Observações |
+|---|---|---|
+| Customer | Sim | Seletor com busca |
+| Line items | -- | Descrição, valor em dólares, quantidade e um item opcional |
+| Amount (dollars) | -- | Usado só quando não há itens de linha |
+| Description | -- | Usado só quando não há itens de linha |
+| Due date | -- | -- |
+| Transaction date | -- | Padrão: hoje, no QuickBooks |
+| Memo | -- | Salvo como memo do cliente |
+
+É obrigatório informar itens de linha ou um valor.
+
+### Atualizar fatura
+
+| Campo | Obrigatório | Observações |
+|---|---|---|
+| Invoice | Sim | Seletor com busca, pesquisa pelo número da fatura |
+| Customer | -- | Reatribui a fatura |
+| Due date | -- | -- |
+| Transaction date | -- | -- |
+| Memo | -- | -- |
+| Line items | -- | Informá-los substitui as linhas existentes |
+
+O token de versão é buscado automaticamente. Deixar os itens de linha vazios muda só os campos que você preencheu.
+
+### Criar cliente
+
+| Campo | Obrigatório | Observações |
+|---|---|---|
+| Customer name | Sim | Precisa ser único no QuickBooks |
+| Email | -- | -- |
+| Phone | -- | -- |
+| Company name | -- | -- |
+
+### Criar lançamento contábil
+
+| Campo | Obrigatório | Observações |
+|---|---|---|
+| Line items | Sim | Pelo menos duas linhas, cada uma com uma conta, um valor e um tipo débito ou crédito |
+| Transaction date | -- | -- |
+| Memo | -- | Salvo como nota privada |
+
+Os débitos precisam ser iguais aos créditos. O editor mostra a diferença acumulada enquanto você preenche as linhas.
+
+### Criar pagamento
+
+| Campo | Obrigatório | Observações |
+|---|---|---|
+| Customer | Sim | Seletor com busca |
+| Payment amount (dollars) | Sim | -- |
+| Apply to invoice | -- | Vincula o pagamento a uma fatura |
+| Payment method | -- | Seletor com busca |
+| Deposit to account | -- | Seletor com busca, contas bancárias e de cartão de crédito |
+| Transaction date | -- | -- |
+| Memo | -- | -- |
+
+Deixar a fatura vazia registra um pagamento não aplicado para o cliente.
+
+### Criar despesa
+
+| Campo | Obrigatório | Observações |
+|---|---|---|
+| Paid from account | Sim | Seletor com busca, contas bancárias e de cartão de crédito |
+| Payment type | -- | Cash, Check ou Credit card |
+| Vendor | -- | Seletor com busca |
+| Line items | -- | Cada linha precisa de um valor e de uma conta de despesa |
+| Transaction date | -- | -- |
+| Memo | -- | Salvo como nota privada |
+
+## Solução de problemas
+
+**"QuickBooks authorization expired. Reconnect the integration."** O refresh token foi rejeitado. Ou ele passou do prazo de cerca de 100 dias sem uso, ou a conexão foi revogada no QuickBooks. Reconecte pelo nó.
+
+**"QuickBooks company id (realmId) is missing."** A conexão foi salva sem uma empresa. Desconecte e conecte de novo, concluindo a etapa de seleção de empresa da Intuit.
+
+**O pull não retorna nada para um intervalo de datas que você espera que corresponda.** Verifique por qual data o objeto filtra. Faturas, pagamentos e despesas filtram pela data da transação; clientes, fornecedores e contas filtram pela hora da última atualização, que não é a data de criação.
+
+**Uma fatura que você considera anulada não aparece em Voided.** O status anulado é inferido por total zero e saldo zero, porque o QuickBooks não o expõe como campo consultável. Uma fatura anulada de um jeito que deixa um total diferente de zero não vai corresponder.
+
+**"Journal entry is out of balance."** Os totais de débito e crédito são diferentes. A mensagem traz os dois valores. Isso é rejeitado antes de a requisição chegar ao QuickBooks.
+
+**Uma atualização falha com erro de objeto desatualizado.** A fatura mudou entre a leitura do token de versão e a gravação da atualização, o que significa que outra coisa a editou ao mesmo tempo. Isso não é repetido automaticamente, porque repetir sobrescreveria a outra alteração. Execute o nó de novo.
+
+**Os valores estão errados por um fator de 100.** O QuickBooks trabalha em dólares, não em centavos. Não multiplique os valores antes, como faria no Stripe.

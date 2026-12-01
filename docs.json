@@ -434,21 +434,21 @@
                 "group": "Integrações",
                 "public": true,
                 "pages": [
-                  "main-api/specific-features/integrations/overview",
-                  "integrations/slack",
-                  "main-api/specific-features/integrations/wordpress",
-                  "main-api/specific-features/integrations/slack",
-                  "main-api/specific-features/integrations/clickup",
-                  "main-api/specific-features/integrations/notion",
-                  "main-api/specific-features/integrations/stripe",
-                  "main-api/specific-features/integrations/quickbooks",
-                  "main-api/specific-features/integrations/supabase",
-                  "main-api/specific-features/integrations/zapier",
-                  "main-api/specific-features/integrations/mcp",
-                  "main-api/specific-features/integrations/google",
-                  "main-api/specific-features/integrations/hubspot",
-                  "main-api/specific-features/integrations/microsoft",
-                  "client/specific-features/mcp-user-guide"
+                  "main-api/specific-features/pt-br/integrations/overview",
+                  "integrations/pt-br/slack",
+                  "main-api/specific-features/pt-br/integrations/wordpress",
+                  "main-api/specific-features/pt-br/integrations/slack",
+                  "main-api/specific-features/pt-br/integrations/clickup",
+                  "main-api/specific-features/pt-br/integrations/notion",
+                  "main-api/specific-features/pt-br/integrations/stripe",
+                  "main-api/specific-features/pt-br/integrations/quickbooks",
+                  "main-api/specific-features/pt-br/integrations/supabase",
+                  "main-api/specific-features/pt-br/integrations/zapier",
+                  "main-api/specific-features/pt-br/integrations/mcp",
+                  "main-api/specific-features/pt-br/integrations/google",
+                  "main-api/specific-features/pt-br/integrations/hubspot",
+                  "main-api/specific-features/pt-br/integrations/microsoft",
+                  "client/specific-features/pt-br/mcp-user-guide"
                 ]
               }
             ]

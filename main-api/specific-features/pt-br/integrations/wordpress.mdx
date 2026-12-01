@@ -1,0 +1,215 @@
+---
+title: "Integração com o WordPress"
+description: "Leia conteúdo de um site WordPress e publique conteúdo nele diretamente de dentro de um flow."
+---
+
+## Visão geral
+
+A integração com o WordPress conecta um flow a um site auto-hospedado ou WordPress.org pela REST API do WordPress. Você pode ler conteúdo existente, como posts, páginas e mídia, e pode publicar conteúdo novo ou atualizar o que já existe.
+
+| Recurso | Modo | Descrição |
+|---|---|---|
+| Ler posts e páginas | Pull | Busca posts ou páginas com filtros de status, categoria, tag, autor, data e busca |
+| Ler mídia | Pull | Busca itens da biblioteca de mídia, com filtro opcional por tipo de mídia |
+| Ler taxonomias | Pull | Busca categorias ou tags |
+| Ler comentários | Pull | Busca comentários com filtros de data e busca |
+| Ler usuários | Pull | Busca os usuários do site |
+| Criar ou atualizar um post | Push | Cria um post como rascunho ou atualiza um existente |
+| Criar ou atualizar uma página | Push | Cria uma página como rascunho ou atualiza uma existente |
+| Enviar mídia | Push | Envia um arquivo a partir de uma URL para a biblioteca de mídia |
+
+## Como funciona por dentro
+
+A integração usa o modo de conexão `credentials`. Embora a configuração do frontend rotule o método de autenticação como `oauth2`, não existe fluxo OAuth. Sites WordPress auto-hospedados se autenticam com uma Application Password, que não expira; por isso a troca de código e os métodos de renovação de token no estilo OAuth não estão implementados e lançam erro se forem chamados.
+
+Ao conectar, o FluxPrompt exige três valores: a URL do site, um nome de usuário do WordPress e uma Application Password. Primeiro a URL do site é normalizada (a barra final é removida, e `http` ou `https` é inferido); depois a base REST é montada como `{siteUrl}/wp-json/wp/v2`. A conexão é validada com uma requisição a `GET {base}/users/me` usando autenticação HTTP Basic, em que o header é `base64(username:applicationPassword)`. A requisição de validação tem timeout de 15 segundos e associa as falhas comuns a erros específicos (conexão recusada, host não encontrado, timeout, `401` e `404`).
+
+```text
+Authorization: Basic base64(username:applicationPassword)
+```
+
+Quando a conexão dá certo, o FluxPrompt armazena um objeto JSON criptografado com `siteUrl`, `username` e `applicationPassword`. O ID da conta no provedor é a URL normalizada do site.
+
+<Note>
+As credenciais ficam criptografadas em `user_integrations.apiCredentialsEncrypted` com AES-256-GCM.
+</Note>
+
+Todas as chamadas de API vão para a REST API v2 do WordPress (`/wp-json/wp/v2`) via axios. O agente HTTPS é configurado com `rejectUnauthorized: false`, então sites com certificados autoassinados são aceitos.
+
+O **Pull** lê o tipo de objeto selecionado (padrão `posts`) e converte o payload do nó em parâmetros de consulta do WordPress antes de chamar `GET {base}/{objectType}`. O tamanho da página é `min(perPage || 10, 100)`, e `orderby`/`order` são validados por tipo de objeto. Posts adicionam parâmetros de categoria, tag, autor e status; mídia adiciona um tipo de mídia ou tipo MIME; termos adicionam um pai; comentários adicionam post, pai e status.
+
+O **Push** exige uma ação de push. Criar ou atualizar um post ou página envolve `title` e `content` em objetos `{ raw }`, e itens novos ficam com status `draft` por padrão. Se você informar a URL de uma imagem destacada, o arquivo é baixado, enviado para `/media` e então definido como `featured_media`. Categorias e tags são anexadas como arrays de IDs numéricos (só em posts). A ação `upload_media` envia um buffer bruto do arquivo.
+
+<Tip>
+As opções das listas de status, categorias, tags e autor são carregadas dinamicamente do seu site. Categorias e tags vêm de `GET /categories` e `GET /tags` (até 100 de cada), o autor vem de `GET /users?context=edit` e o status de `GET /statuses?context=edit`, com um fallback estático de Published, Draft, Pending, Private e Future.
+</Tip>
+
+<Note>
+Não há renovação de token, e a paginação é limitada a `per_page=100` por requisição.
+</Note>
+
+## Pré-requisitos e credenciais
+
+Antes de conectar, crie uma Application Password no seu site WordPress e confirme que a REST API está acessível.
+
+<Steps>
+<Step title="Entre no WP Admin">
+Entre no seu site WordPress com o usuário cujo conteúdo você quer ler ou publicar.
+</Step>
+<Step title="Abra o seu perfil">
+Vá em **Users → Profile** (ou **Users → Your profile**).
+</Step>
+<Step title="Crie uma Application Password">
+Role até a seção **Application Passwords**, digite um nome (por exemplo, `FluxPrompt`) e selecione **Add New Application Password**. Copie a senha gerada na hora, porque ela só é exibida uma vez.
+</Step>
+<Step title="Confirme que a REST API está habilitada">
+Garanta que os links permanentes não estejam definidos como **Plain** em **Settings → Permalinks**; caso contrário, os endpoints da REST API não resolvem.
+</Step>
+</Steps>
+
+| Campo | Obrigatório | Descrição |
+|---|---|---|
+| Site URL | Sim | O endereço completo do seu site, por exemplo `https://yourwebsite.com` |
+| Username | Sim | O seu nome de usuário do WordPress |
+| Application Password | Sim | A Application Password gerada no seu perfil de usuário do WordPress |
+
+## Conectando no FluxPrompt
+
+<Steps>
+<Step title="Adicione o nó da integração">
+Abra o seletor de nós no seu flow, vá em **Third Party Integration** (tipo de nó `thirdPartyIntegration`) e selecione **WordPress**.
+</Step>
+<Step title="Comece uma nova conexão">
+Escolha adicionar uma nova conexão quando as credenciais forem solicitadas.
+</Step>
+<Step title="Informe as suas credenciais">
+Preencha **Site URL**, **Username** e **Application Password** com os valores da seção anterior e salve. O FluxPrompt valida a conexão contra `GET /users/me` antes de armazená-la.
+</Step>
+</Steps>
+
+## Referência de pull
+
+Selecione um tipo de objeto para ler. O padrão é **posts**. O valor de `Per page` é limitado a 100, e os campos de ordenação são validados por tipo de objeto.
+
+### Posts e páginas
+
+Posts e páginas compartilham os mesmos campos.
+
+| Campo | Tipo | Obrigatório | Descrição |
+|---|---|---|---|
+| statusFilter | seleção (dinâmica) | Não | Filtra pelo status do post; as opções são carregadas do seu site |
+| categoryFilter | seleção múltipla (dinâmica) | Não | Filtra por categoria; as opções são carregadas do seu site |
+| tagFilter | seleção múltipla (dinâmica) | Não | Filtra por tag; as opções são carregadas do seu site |
+| authorFilter | seleção (dinâmica) | Não | Filtra por autor; as opções são carregadas do seu site |
+| dateFrom | data | Não | Retorna itens publicados nesta data ou depois |
+| dateTo | data | Não | Retorna itens publicados nesta data ou antes |
+| perPage | número | Não | Quantidade de itens a retornar; padrão 10, máximo 100 |
+| search | texto | Não | Busca no conteúdo do item |
+| orderBy | seleção | Não | Ordena por Date, Modified, Title, Relevance, ID ou Slug |
+
+<Note>
+Os filtros de categoria, tag e autor são aplicados no backend só para posts. Para páginas, esses filtros são ignorados.
+</Note>
+
+### Mídia
+
+| Campo | Tipo | Obrigatório | Descrição |
+|---|---|---|---|
+| dateFrom | data | Não | Retorna mídia enviada nesta data ou depois |
+| dateTo | data | Não | Retorna mídia enviada nesta data ou antes |
+| mediaType | seleção | Não | Filtra por tipo: Image, Video, Audio ou Application |
+| perPage | número | Não | Quantidade de itens a retornar; máximo 100 |
+| search | texto | Não | Busca no conteúdo da mídia |
+| orderBy | seleção | Não | Ordena por Date, Modified, Title, ID ou Slug |
+
+### Categorias e tags
+
+Categorias e tags compartilham os mesmos campos.
+
+| Campo | Tipo | Obrigatório | Descrição |
+|---|---|---|---|
+| perPage | número | Não | Quantidade de itens a retornar; máximo 100 |
+| search | texto | Não | Busca no nome do termo |
+| orderBy | seleção | Não | Ordena por Name, ID, Count, Slug ou Description |
+
+### Comentários
+
+| Campo | Tipo | Obrigatório | Descrição |
+|---|---|---|---|
+| dateFrom | data | Não | Retorna comentários criados nesta data ou depois |
+| dateTo | data | Não | Retorna comentários criados nesta data ou antes |
+| perPage | número | Não | Quantidade de itens a retornar; máximo 100 |
+| search | texto | Não | Busca no conteúdo do comentário |
+| orderBy | seleção | Não | Ordena por Date, ID ou Type |
+
+### Usuários
+
+| Campo | Tipo | Obrigatório | Descrição |
+|---|---|---|---|
+| perPage | número | Não | Quantidade de itens a retornar; máximo 100 |
+| search | texto | Não | Busca no conteúdo do usuário |
+| orderBy | seleção | Não | Ordena por Name, ID, Registered Date, Slug ou Email |
+
+## Referência de push
+
+Selecione uma ação de push. Posts e páginas novos são criados com status `draft` por padrão.
+
+### Criar post e criar página
+
+| Campo | Tipo | Obrigatório | Descrição |
+|---|---|---|---|
+| title | texto | Não | Título do item; máximo de 200 caracteres |
+| content | área de texto | Não | Corpo do item em HTML ou Markdown |
+| status | seleção (dinâmica) | Não | Status de publicação; as opções são carregadas do seu site |
+| categories | seleção múltipla (dinâmica) | Não | Categorias a anexar (só ao criar post) |
+| tags | seleção múltipla (dinâmica) | Não | Tags a anexar (só ao criar post) |
+| author | seleção (dinâmica) | Não | Autor a atribuir |
+| slug | texto | Não | Slug da URL do item |
+| featuredImageUrl | texto | Não | URL de uma imagem a baixar, enviar e definir como imagem destacada |
+
+### Atualizar post e atualizar página
+
+| Campo | Tipo | Obrigatório | Descrição |
+|---|---|---|---|
+| postId | texto | Sim | ID do post ou da página a atualizar |
+| title | texto | Não | Título do item; máximo de 200 caracteres |
+| content | área de texto | Não | Corpo do item em HTML ou Markdown |
+| status | seleção (dinâmica) | Não | Status de publicação; as opções são carregadas do seu site |
+| categories | seleção múltipla (dinâmica) | Não | Categorias a anexar (só ao atualizar post) |
+| tags | seleção múltipla (dinâmica) | Não | Tags a anexar (só ao atualizar post) |
+| author | seleção (dinâmica) | Não | Autor a atribuir |
+| slug | texto | Não | Slug da URL do item |
+| featuredImageUrl | texto | Não | URL de uma imagem a baixar, enviar e definir como imagem destacada |
+
+### Enviar mídia
+
+| Campo | Tipo | Obrigatório | Descrição |
+|---|---|---|---|
+| fileUrl | texto | Não | URL do arquivo a enviar para a biblioteca de mídia |
+| altText | texto | Não | Texto alternativo da imagem |
+
+<Note>
+O upload no backend lê `imageUrl` ou `fileUrl`, ou conteúdo em base64 junto com um nome de arquivo e um tipo MIME. O campo `altText` não é usado pelo adapter.
+</Note>
+
+## Solução de problemas
+
+<Accordion title="A conexão falha quando eu salvo as credenciais">
+O erro depende da resposta por trás. Um `401` significa que o nome de usuário ou a Application Password está errado. Um `404` significa que a REST API está desabilitada ou que a URL do site está incorreta. Um erro de conexão recusada ou de timeout significa que o site está inacessível. Confira cada campo e confirme que o site responde em `{siteUrl}/wp-json/wp/v2`.
+</Accordion>
+
+<Accordion title="O meu site usa um certificado autoassinado">
+Sites com certificado autoassinado são aceitos. O agente HTTPS da integração é configurado com `rejectUnauthorized: false`, então a validação do certificado não bloqueia a conexão.
+</Accordion>
+
+<Accordion title="O pull não retorna resultados">
+Verifique o filtro de status, já que rascunhos e outros itens não publicados ficam de fora a menos que você selecione o status deles. Confirme também que os links permanentes não estão definidos como **Plain** em **Settings → Permalinks**, porque, caso contrário, a REST API não resolve.
+</Accordion>
+
+<Accordion title="Os filtros de categoria, tag ou autor são ignorados para páginas">
+Esses filtros são aplicados no backend só para posts. Páginas não aceitam filtro por categoria, tag ou autor, então esses valores não têm efeito quando o tipo de objeto é **pages**.
+</Accordion>
+
+<Accordion title="A imagem destacada não é definida">
+A URL da imagem destacada precisa apontar para um arquivo que possa ser baixado publicamente. O FluxPrompt baixa a imagem, envia para a biblioteca de mídia e a define como mídia destacada. Se a URL exigir autenticação ou não estiver acessível, a imagem não pode ser anexada.
+</Accordion>

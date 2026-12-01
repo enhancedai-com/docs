@@ -1,0 +1,294 @@
+---
+title: "Integração com o Supabase"
+description: "Leia e grave linhas nas suas tabelas do Supabase a partir de um flow — selecione com filtros e ordenação, insira, atualize, faça upsert ou exclua."
+---
+
+## Visão geral
+
+A integração com o Supabase transforma um projeto do Supabase em fonte de dados e destino de gravação dentro de um flow. Ela conversa com a API [PostgREST](https://postgrest.org) gerada automaticamente pelo projeto, então toda tabela que você expôs no schema da API fica acessível sem escrever SQL. Você conecta uma vez, com a URL do projeto e uma service role key.
+
+| Propriedade | Valor |
+|---|---|
+| ID da integração | `supabase` |
+| Categoria | Desenvolvimento, armazenamento |
+| Autenticação | URL do projeto + service role key (sem OAuth) |
+| Suporte a pull | Sim — linhas, contagem de linhas |
+| Suporte a push | Sim — inserir, atualizar, fazer upsert e excluir linhas |
+| Compartilhamento | Sim — colegas executam a sua conexão sem ver a chave |
+
+| Recurso | Modo | Descrição |
+|---|---|---|
+| Ler linhas | Pull | Seleciona colunas de uma tabela com filtros, ordenação, limite e offset |
+| Contar linhas | Pull | Contagem exata de linhas de uma tabela, com os mesmos filtros |
+| Inserir linhas | Push | Insere uma ou várias linhas a partir de JSON ou de um nó conectado |
+| Upsert de linhas | Push | Insere, mesclando duplicatas em uma coluna de conflito escolhida |
+| Atualizar linhas | Push | Altera as linhas que correspondem aos seus filtros |
+| Excluir linhas | Push | Exclui as linhas que correspondem aos seus filtros |
+
+## Como funciona por dentro
+
+### Conectando
+
+O modo de conexão é `credentials` — não há fluxo OAuth, então os caminhos de troca de código e de renovação de token não estão implementados e lançam erro se chamados. As API keys do Supabase não expiram; se uma chave for trocada, você reconecta o projeto.
+
+Você informa dois valores. A URL do projeto é normalizada primeiro (barras finais removidas, `https://` adicionado quando falta o esquema), e então a base REST é montada como `{projectUrl}/rest/v1`. A conexão é validada buscando o documento OpenAPI do projeto na raiz do PostgREST:
+
+```http
+GET https://<project-ref>.supabase.co/rest/v1/
+apikey: <serviceKey>
+Authorization: Bearer <serviceKey>
+```
+
+Uma resposta de sucesso confirma a URL e a chave, e é esse mesmo documento que preenche os dropdowns **Table**, **Columns**, **Order by** e **Conflict column** — os nomes das tabelas vêm de `paths` (excluindo as entradas `rpc/`), e os nomes das colunas vêm de `definitions[<table>].properties`.
+
+Em seguida, o FluxPrompt guarda um objeto JSON criptografado com `projectUrl` e `serviceKey`. O provider account ID é a referência do projeto (o primeiro rótulo do hostname, por exemplo `abcdefgh` para `abcdefgh.supabase.co`), e `metadata` registra `projectUrl` e `projectRef`.
+
+<Note>
+As credenciais ficam criptografadas em `user_integrations.apiCredentialsEncrypted` com AES-256-GCM e só são descriptografadas no momento da requisição, dentro do adapter.
+</Note>
+
+### Acesso à API
+
+Toda chamada vai para `{projectUrl}/rest/v1` com timeout de 20 segundos e estes headers:
+
+```text
+apikey: <serviceKey>
+Authorization: Bearer <serviceKey>
+Content-Type: application/json
+```
+
+Algumas operações adicionam um header `Prefer` — `count=exact` para a contagem de linhas, `return=representation` para que as gravações devolvam as linhas afetadas, e `resolution=merge-duplicates` para os upserts.
+
+### Como o pull funciona
+
+| Tipo de objeto | Chamada ao Supabase | Observações |
+|---|---|---|
+| Rows | `GET /rest/v1/{table}?select=…` | `select` são as colunas escolhidas unidas por vírgulas, ou `*` quando nenhuma é escolhida. Os filtros viram parâmetros de query, a ordenação vira `order={column}.{direction}`, e `limit`/`offset` são aplicados. |
+| Row count | `GET /rest/v1/{table}?select=*&limit=1` com `Prefer: count=exact` | Retorna `{ table, count }`. O total é lido do header de resposta `content-range` (`0-0/137` → `137`), não do corpo. |
+
+O limite tem padrão 50 e máximo 1000. O offset só é aplicado quando é um número finito maior que zero, e é truncado para inteiro.
+
+### Como o push funciona
+
+| Ação | Chamada ao Supabase | Observações |
+|---|---|---|
+| Insert rows | `POST /rest/v1/{table}` | Retorna `{ success, table, inserted, rows }`. |
+| Upsert rows | `POST /rest/v1/{table}?on_conflict={column}` com `Prefer: resolution=merge-duplicates` | O parâmetro `on_conflict` é omitido quando nenhuma coluna de conflito é escolhida; nesse caso o Supabase resolve pela chave primária. Retorna `{ success, table, upserted, rows }`. |
+| Update rows | `PATCH /rest/v1/{table}?{filters}` | O **primeiro** objeto em Rows é o corpo da alteração; os demais objetos são ignorados. Retorna `{ success, table, updated, rows }`. |
+| Delete rows | `DELETE /rest/v1/{table}?{filters}` | Retorna `{ success, table, deleted, rows }`. |
+
+<Warning>
+**Atualizar e excluir se recusam a rodar sem pelo menos um filtro.** Isso é proposital: um `PATCH` ou `DELETE` do PostgREST sem filtro afeta todas as linhas da tabela. O nó falha antes de enviar qualquer requisição, com uma mensagem que nomeia a ação, para que um flow não consiga reescrever ou apagar uma tabela por omitir uma condição.
+</Warning>
+
+### Linhas com conjuntos de chaves diferentes
+
+O PostgREST rejeita um único `POST` cujos objetos não compartilham todos as mesmas chaves, com `PGRST102 "All object keys must match"`. Esse é o caso normal quando o JSON vem de um nó anterior — um LLM ou um API Caller raramente emite um array perfeitamente uniforme.
+
+O FluxPrompt trata isso no adapter: as linhas são agrupadas pela assinatura de chaves e **uma requisição é enviada para cada conjunto de chaves distinto**, e então as respostas são concatenadas. São permitidos até 20 conjuntos de chaves distintos; acima disso o nó falha e pede que você normalize o payload.
+
+<Note>
+O remédio documentado do PostgREST para isso, `Prefer: missing=default`, é ignorado pela build do PostgREST do Supabase. Preencher as chaves ausentes com `null` seria pior que agrupar, porque um `null` sobrescreve o `DEFAULT` da coluna — uma linha que omite `status` recebe o valor padrão, enquanto uma linha que envia `status: null` recebe `null`.
+</Note>
+
+### Onde executa
+
+Os caminhos de execução `pull`/`push` sempre rodam no worker do Temporal, então um nó de integração ganha os retries e timeouts do Temporal. O trabalho do editor fica na API principal: a conexão, as opções dos dropdowns e a consulta de schema leem o documento OpenAPI, que só é necessário enquanto você monta o flow.
+
+Essa divisão importa nas falhas. Problemas de configuração — uma chave errada, uma tabela inexistente, um filtro inválido, um filtro obrigatório ausente, um JSON de Rows malformado — **não** são repetidos, porque repetir não muda o resultado. Problemas transitórios — um timeout, um erro de rede, HTTP 429 ou um `5xx` do Supabase — são repetidos.
+
+## Pré-requisitos e credenciais
+
+Você precisa de um projeto do Supabase e da service role key dele.
+
+<Steps>
+<Step title="Abra as configurações de API do projeto">
+No dashboard do Supabase, selecione o projeto e vá em **Settings → API**.
+</Step>
+<Step title="Copie a Project URL">
+Copie a **Project URL**. Ela tem o formato `https://<project-ref>.supabase.co`.
+</Step>
+<Step title="Copie a service role key">
+Em **Project API keys**, revele e copie a chave **`service_role`** — não a chave `anon`.
+</Step>
+<Step title="Confirme que as tabelas estão expostas">
+Em **Settings → API → Exposed schemas**, confirme que o schema com as suas tabelas está na lista (`public` por padrão). Uma tabela em um schema não exposto fica invisível para a API, então não aparece no dropdown Table.
+</Step>
+</Steps>
+
+<Warning>
+A chave `service_role` **ignora o Row Level Security** e pode ler e gravar em todas as tabelas expostas. Trate-a como uma credencial de banco com acesso total: conecte um projeto que você aceita expor ao flow e prefira um projeto dedicado a testes em vez de um de produção.
+</Warning>
+
+<Tip>
+Projetos mais novos do Supabase emitem chaves no formato `sb_secret_…` além da chave `service_role` clássica, um JWT de longa duração. As duas funcionam — o adapter envia o que você colar tanto no header `apikey` quanto no token `Bearer`. O que **não** funciona é a chave `anon`, que está sujeita ao RLS e normalmente lê zero linhas em vez de falhar de vez.
+</Tip>
+
+## Conectando no FluxPrompt
+
+<Steps>
+  <Step title="Abra o card de conexão do Supabase">
+    Adicione um nó **Third Party Integration** (tipo de nó `thirdPartyIntegration`) ao seu flow, abra o painel dele e selecione **Supabase** na lista de provedores. O card de conexão mostra o estado atual.
+  </Step>
+  <Step title="Informe a URL do projeto e a service role key">
+    Cole a **Project URL** e a **Service role key**. As duas são obrigatórias.
+  </Step>
+  <Step title="Salve a conexão">
+    O FluxPrompt valida o par na raiz REST do projeto antes de salvar. Se a URL ou a chave estiver errada, o erro diz qual das duas falhou. Em caso de sucesso, o card mostra **Connected**.
+  </Step>
+  <Step title="Escolha uma tabela">
+    O dropdown **Table** carrega a partir do seu projeto. Selecionar uma tabela é o que permite carregar os dropdowns **Columns**, **Order by** e **Conflict column** — eles se restringem à tabela escolhida.
+  </Step>
+</Steps>
+
+## Sintaxe dos filtros
+
+Os filtros são os mesmos no pull e no push. Escreva **um filtro por linha** no formato `column=operator.value`:
+
+```text
+status=eq.active
+age=gte.18
+name=ilike.*ada*
+```
+
+Cada linha vira um parâmetro de query do PostgREST, e várias linhas são combinadas com AND. O operador é validado contra uma lista de permitidos antes de montar a requisição, então um erro de digitação faz o nó falhar com uma mensagem clara em vez de ser enviado ao Supabase.
+
+| Operador | Significado |
+|---|---|
+| `eq`, `neq` | Igual, diferente |
+| `gt`, `gte`, `lt`, `lte` | Maior que, maior ou igual, menor que, menor ou igual |
+| `like`, `ilike` | Correspondência de padrão (`ilike` ignora maiúsculas e minúsculas); use `*` como curinga |
+| `is` | `is.null`, `is.true`, `is.false` |
+| `in` | `in.(a,b,c)` |
+| `cs`, `cd` | Contém, está contido em (arrays, intervalos, JSON) |
+| `fts`, `plfts`, `phfts`, `wfts` | Variantes de busca em texto completo |
+
+<Note>
+O texto de ajuda abaixo do campo lista um conjunto resumido. Todos os operadores da tabela acima são aceitos.
+</Note>
+
+## Referência de pull
+
+### Linhas
+
+Seleciona linhas de uma tabela.
+
+| Campo | Tipo | Obrigatório | Descrição |
+|---|---|---|---|
+| Table | Seleção (dinâmica, com busca) | Sim | A tabela de onde ler. As opções vêm do schema exposto do seu projeto. |
+| Columns | Seleção múltipla (dinâmica, com busca) | Não | Colunas a retornar. Deixe vazio para todas as colunas. |
+| Filters | Área de texto (aceita uma conexão) | Não | Um `column=operator.value` por linha. |
+| Order by | Seleção (dinâmica, com busca) | Não | Coluna para ordenar. Sem ordenação quando vazio. |
+| Direction | Seleção | Não | Decrescente ou crescente. Padrão: decrescente. |
+| Limit | Número | Não | Padrão 50. Máximo 1000. |
+| Offset | Número | Não | Linhas a pular. Só é aplicado quando é maior que zero. |
+
+Retorna o array de objetos de linha como saída do nó.
+
+### Contagem de linhas
+
+Conta as linhas que um filtro encontra, sem transferi-las.
+
+| Campo | Tipo | Obrigatório | Descrição |
+|---|---|---|---|
+| Table | Seleção (dinâmica, com busca) | Sim | A tabela a contar. |
+| Filters | Área de texto (aceita uma conexão) | Não | Um `column=operator.value` por linha. Omita para a tabela inteira. |
+
+Retorna `{ "table": "<name>", "count": <number> }`.
+
+## Referência de push
+
+### Inserir linhas
+
+| Campo | Tipo | Obrigatório | Descrição |
+|---|---|---|---|
+| Table | Seleção (dinâmica, com busca) | Sim | A tabela em que inserir. |
+| Rows (JSON) | Área de texto (aceita uma conexão) | Não* | Um objeto JSON ou um array de objetos. |
+
+\* Digite o JSON ou conecte um nó que o produza. Se o campo estiver vazio, a saída do nó conectado é usada. Sem nenhum dos dois, o nó falha com `No rows to send.`
+
+### Upsert de linhas
+
+| Campo | Tipo | Obrigatório | Descrição |
+|---|---|---|---|
+| Table | Seleção (dinâmica, com busca) | Sim | A tabela em que gravar. |
+| Rows (JSON) | Área de texto (aceita uma conexão) | Não* | Igual à inserção. |
+| Conflict column | Seleção (dinâmica, com busca) | Não | Coluna usada para detectar duplicatas. O padrão é a chave primária da tabela. |
+
+Uma linha existente é **mesclada**, não substituída: só as chaves presentes no seu JSON são gravadas.
+
+### Atualizar linhas
+
+| Campo | Tipo | Obrigatório | Descrição |
+|---|---|---|---|
+| Table | Seleção (dinâmica, com busca) | Sim | A tabela a atualizar. |
+| Rows (JSON) | Área de texto (aceita uma conexão) | Não* | Os novos valores. Só o **primeiro** objeto é usado como corpo da alteração. |
+| Filters | Área de texto (aceita uma conexão) | **Sim** | Quais linhas atualizar, por exemplo `id=eq.42`. É obrigatório pelo menos um filtro. |
+
+### Excluir linhas
+
+| Campo | Tipo | Obrigatório | Descrição |
+|---|---|---|---|
+| Table | Seleção (dinâmica, com busca) | Sim | A tabela de onde excluir. |
+| Filters | Área de texto (aceita uma conexão) | **Sim** | Quais linhas excluir, por exemplo `id=eq.42`. É obrigatório pelo menos um filtro. |
+
+## Exemplo: gravar a saída de um LLM em uma tabela
+
+Um formato comum é *gerar dados estruturados → armazená-los*. Aponte um nó de geração de texto para um JSON schema, conecte-o ao ponto de conexão **Rows** do nó do Supabase e escolha **Insert rows**.
+
+```json
+[
+  { "name": "Ada Lovelace", "email": "ada@example.com", "status": "active" },
+  { "name": "Grace Hopper", "email": "grace@example.com" }
+]
+```
+
+Esses dois objetos têm chaves diferentes, então são gravados em duas requisições. A segunda linha omite `status` e por isso recebe o `DEFAULT` da coluna, que normalmente é o que você quer.
+
+<Tip>
+Deixe **Rows (JSON)** vazio quando houver um nó conectado. Um valor digitado no campo tem prioridade sobre a saída conectada.
+</Tip>
+
+## Solução de problemas
+
+<Accordion title="O Supabase rejeitou a API key">
+Quase certamente você está usando a chave `anon` ou uma chave antiga. Copie a chave **`service_role`** em **Settings → API** e reconecte. Se a chave foi trocada no Supabase, a cópia salva não vale mais — reconectar é a única solução, já que as API keys não são renováveis.
+
+Isso também aparece como um `403` quando o Row Level Security bloqueia a requisição, o que acontece com a chave `anon`, mas não com a `service_role`.
+</Accordion>
+
+<Accordion title="Host não encontrado para a URL do projeto">
+A referência do projeto na URL está errada, ou o projeto foi excluído. Copie a **Project URL** exatamente como aparece em **Settings → API** — ela precisa ser `https://<project-ref>.supabase.co`, sem caminho depois do host.
+
+Um projeto pausado aparece de outro jeito, como timeout da requisição em vez de host desconhecido. Retome o projeto pelo dashboard.
+</Accordion>
+
+<Accordion title="O dropdown Table está vazio, ou a minha tabela não aparece">
+Só aparecem tabelas de um **schema exposto**. Confira **Settings → API → Exposed schemas** e adicione o schema que contém a sua tabela (`public` é exposto por padrão).
+
+Views aparecem na lista junto com as tabelas, porque o PostgREST as expõe da mesma forma. Funções do banco não aparecem: ficam em `rpc/` e são filtradas, então não podem ser selecionadas como tabela.
+</Accordion>
+
+<Accordion title="O dropdown Columns está desabilitado ou vazio">
+Escolha uma **Table** primeiro. **Columns**, **Order by** e **Conflict column** se restringem à tabela selecionada e não carregam antes de você escolher uma.
+</Accordion>
+
+<Accordion title="Filtro inválido, ou operador de filtro inválido">
+A linha não está no formato `column=operator.value`, ou o operador não está na lista de permitidos. Dois erros comuns: escrever só o valor (`status=active` em vez de `status=eq.active`) e usar sintaxe SQL (`status = 'active'`). Use `*` em vez de `%` como curinga em `like` e `ilike`.
+</Accordion>
+
+<Accordion title="update_rows ou delete_rows exige pelo menos um filtro">
+Isso é a trava de segurança, não um bug. Adicione um filtro que identifique as linhas, como `id=eq.42`. Se você realmente precisa afetar todas as linhas, faça isso no SQL editor do Supabase, onde a intenção fica explícita.
+</Accordion>
+
+<Accordion title="Rows precisa ser um objeto JSON ou um array de objetos JSON">
+O campo Rows, ou a saída do nó conectado, não é um JSON válido. Uma causa frequente é um modelo anterior envolver a resposta em texto ou em um bloco de código markdown. Restrinja o nó anterior a emitir JSON puro, ou insira um nó que o extraia.
+</Accordion>
+
+<Accordion title="As linhas têm N conjuntos de chaves diferentes">
+Chegaram mais de 20 combinações distintas de chaves em um único push. Normalize o payload antes para que os objetos tenham o mesmo formato, ou divida a gravação em várias execuções.
+</Accordion>
+
+<Accordion title="Erro de chave duplicada na inserção">
+As linhas violam uma restrição de unicidade. Use **Upsert rows** com a coluna em conflito como **Conflict column** para mesclar na linha existente em vez de falhar.
+</Accordion>

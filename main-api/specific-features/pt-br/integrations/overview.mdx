@@ -1,0 +1,122 @@
+---
+title: "Visão geral das integrações"
+description: "Como as integrações de terceiros funcionam no FluxPrompt e quais provedores estão disponíveis."
+---
+
+## O que são integrações
+
+Integrações de terceiros conectam seus flows a serviços externos. Você adiciona um nó **Third Party Integration** (tipo de nó `thirdPartyIntegration`), escolhe um provedor, e o nó roda em um de dois modos:
+
+- **Pull** — lê dados do serviço para dentro do flow (por exemplo, consultar um banco de dados do Notion ou listar canais do Slack).
+- **Push** — envia dados do flow para o serviço (por exemplo, postar uma mensagem no Slack ou criar uma fatura no Stripe).
+
+Alguns provedores aceitam os dois modos; outros aceitam só um.
+
+## Integrações disponíveis
+
+As integrações se dividem em duas famílias:
+
+- **Provedores do nó Third Party Integration** usam o framework compartilhado de adapters. Você adiciona um único nó **Third Party Integration** e seleciona o provedor.
+- **Integrações com nó dedicado** (Google Workspace, Microsoft 365, HubSpot) são anteriores a esse framework. Você as acessa pelos próprios nós de flow — **Pull Data** (tipo de nó `pullData`), **Push Data** (tipo de nó `pushData`), **HubSpot CRM** (tipo de nó `hubSpotCRM`) e o nó de e-mail/saída — e elas se conectam pelos próprios cards de configuração.
+
+### Provedores do nó Third Party Integration
+
+<CardGroup cols={2}>
+  <Card title="WordPress" href="/main-api/specific-features/pt-br/integrations/wordpress">
+    Leia e publique posts, páginas e mídia. Credenciais (Application Password).
+  </Card>
+  <Card title="Slack" href="/main-api/specific-features/pt-br/integrations/slack">
+    Leia canais, mensagens, usuários e arquivos; poste mensagens, reações e uploads. OAuth.
+  </Card>
+  <Card title="Notion" href="/main-api/specific-features/pt-br/integrations/notion">
+    Leia e escreva páginas e bancos de dados. OAuth.
+  </Card>
+  <Card title="Stripe" href="/main-api/specific-features/pt-br/integrations/stripe">
+    Leia clientes, cobranças e faturas; crie clientes, produtos, preços e faturas. API key.
+  </Card>
+  <Card title="QuickBooks" href="/main-api/specific-features/pt-br/integrations/quickbooks">
+    Leia faturas, clientes, pagamentos, despesas e relatórios financeiros; crie faturas, pagamentos, despesas e lançamentos contábeis. OAuth.
+  </Card>
+  <Card title="ClickUp" href="/main-api/specific-features/pt-br/integrations/clickup">
+    Leia tarefas, listas, spaces e comentários; crie e atualize tarefas, adicione comentários. OAuth, um token de API pessoal ou o seu próprio app OAuth.
+  </Card>
+  <Card title="Supabase" href="/main-api/specific-features/pt-br/integrations/supabase">
+    Leia linhas e contagens das suas tabelas do Supabase; insira, atualize, faça upsert e apague linhas. API key.
+  </Card>
+  <Card title="Zapier" href="/main-api/specific-features/pt-br/integrations/zapier">
+    Dispare flows a partir do Zapier e envie dados para webhooks do Zapier. Webhook.
+  </Card>
+  <Card title="MCP" href="/main-api/specific-features/pt-br/integrations/mcp">
+    Conecte um servidor Model Context Protocol e liste as ferramentas dele. API key.
+  </Card>
+</CardGroup>
+
+### Integrações com nó dedicado
+
+<CardGroup cols={2}>
+  <Card title="Google Workspace" href="/main-api/specific-features/pt-br/integrations/google">
+    Leia e escreva no Google Sheets, Docs, Slides e Drive, e envie e-mails pelo Gmail. Nós Pull Data / Push Data e de e-mail. OAuth.
+  </Card>
+  <Card title="Microsoft 365" href="/main-api/specific-features/pt-br/integrations/microsoft">
+    Leia e escreva arquivos do Excel, Word, PowerPoint e OneDrive, e envie e-mails pelo Outlook. Nós Pull Data / Push Data e de e-mail. OAuth.
+  </Card>
+  <Card title="HubSpot CRM" href="/main-api/specific-features/pt-br/integrations/hubspot">
+    Leia contatos, empresas e negócios com o nó HubSpot CRM. OAuth.
+  </Card>
+</CardGroup>
+
+### Matriz de recursos
+
+| Provedor | Nó | Conexão | Pull | Push |
+|---|---|---|---|---|
+| WordPress | Third Party Integration | Credenciais (URL do site + Application Password) | Sim | Sim |
+| Slack | Third Party Integration | OAuth | Sim | Sim |
+| Notion | Third Party Integration | OAuth | Sim | Sim |
+| Stripe | Third Party Integration | API key secreta | Sim | Sim |
+| QuickBooks | Third Party Integration | OAuth | Sim | Sim |
+| ClickUp | Third Party Integration | OAuth, token de API pessoal ou o seu próprio app OAuth | Sim | Sim |
+| Supabase | Third Party Integration | Credenciais (URL do projeto + service role key) | Sim | Sim |
+| Zapier | Third Party Integration | URL de webhook | Sim | Sim |
+| MCP | Third Party Integration | API key / token (por transporte) | Sim (lista ferramentas) | Não |
+| Google Workspace | Pull Data / Push Data / e-mail | OAuth (conta Google) | Sim | Sim |
+| Microsoft 365 | Pull Data / Push Data / e-mail | OAuth (conta Microsoft) | Sim | Sim |
+| HubSpot CRM | HubSpot CRM | OAuth (conta HubSpot) | Sim | Não (nó somente leitura) |
+
+<Note>
+A configuração do frontend rotula alguns provedores como `oauth2` para agrupá-los, mas o WordPress e o Stripe na verdade se conectam com credenciais digitadas (sem fluxo OAuth), e o Zapier é baseado em webhook. Google, Microsoft 365 e HubSpot também aparecem como entradas do Third Party Integration, mas essas entradas são stubs que não funcionam — as integrações que funcionam ficam nos nós dedicados. A página de cada provedor documenta o método de conexão e o nó reais.
+</Note>
+
+## Ciclo de vida da conexão
+
+Toda integração passa por três fases:
+
+<Steps>
+  <Step title="Conectar">
+    Você salva as credenciais uma vez — um token OAuth, uma API key ou uma URL de webhook — para vincular a sua conta. Cada usuário tem no máximo uma conexão por provedor.
+  </Step>
+  <Step title="Usar em um flow">
+    Você adiciona o nó da integração — o nó Third Party Integration para provedores baseados em adapter, ou um nó dedicado Pull Data, Push Data, HubSpot CRM ou de e-mail —, seleciona o provedor e escolhe o que ler ou escrever.
+  </Step>
+  <Step title="Compartilhar (opcional)">
+    Colegas de equipe podem usar a sua conexão pelo flow sem ver as suas credenciais brutas. O nó registra quem o conectou e resolve as credenciais dessa pessoa no momento da execução.
+  </Step>
+</Steps>
+
+### Estados da conexão
+
+| Estado | Significado |
+|---|---|
+| Connected by me | Você mesmo autenticou a integração. |
+| Connected by another user | Um colega conectou e compartilhou o acesso pelo flow. |
+| Not connected | Não existem credenciais; o nó não roda até alguém conectar. |
+
+## Armazenamento de credenciais
+
+As conexões ficam na tabela `user_integrations`, com uma restrição de unicidade em `(userId, provider)`. Tokens OAuth e credenciais digitadas são criptografados em repouso com AES-256-GCM e só são descriptografados no momento da requisição, dentro do adapter do provedor. Para o padrão completo de adapters, a resolução de credenciais e como adicionar um novo provedor, veja a [arquitetura de integrações de terceiros](/main-api/specific-features/third-party-integrations-architecture).
+
+## Modos de execução no nó
+
+| Ação | Comportamento |
+|---|---|
+| Get Data | Roda só o nó da integração e retorna a saída dele. Use para pré-visualizar resultados enquanto monta um flow. |
+| Run flow | Roda o flow inteiro; o nó da integração executa em sequência com todos os outros nós. |

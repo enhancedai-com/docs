@@ -1,0 +1,177 @@
+---
+title: "Guia de uso do nó MCP Client"
+description: "Como se conectar a servidores MCP e usá-los nos seus workflows sem escrever código"
+---
+
+## O que isso faz por você
+
+O **MCP (Model Context Protocol)** permite que o seu workflow converse com um serviço externo que expõe **ferramentas** — ações que o serviço executa para você, como buscar dados, criar registros ou fazer cálculos. O nó **MCP Client** (node type `mcpNode`) escolhe uma ferramenta, envia instruções a ela e guarda o resultado na saída do nó, para que as próximas etapas do seu flow possam usá-lo.
+
+Pense nele como uma **ponte**: o seu flow continua no produto, enquanto o trabalho pesado acontece em um servidor compatível com MCP de um fornecedor ou do seu time.
+
+## Glossário rápido
+
+| Termo | Significado |
+|------|---------|
+| **Servidor MCP** | Um endereço web (URL) que fala o protocolo MCP por HTTPS |
+| **Ferramenta** | Uma ação nomeada que o servidor oferece. Você escolhe uma ferramenta por execução. |
+| **Bearer token** | Uma string secreta que alguns servidores exigem. Trate-a como uma senha. |
+| **Workspace** | O contexto do seu time ou empresa. Conexões salvas precisam de um workspace. |
+| **Conexão** | Um servidor MCP salvo (URL e, opcionalmente, um token ou login OAuth) que você cria em **Integrations** e escolhe no nó. Os membros do workspace podem usar conexões criadas pelos colegas; os segredos ficam no servidor. |
+
+## HTTP remoto vs stdio
+
+<Tabs>
+  <Tab title="HTTP remoto">
+    Um endpoint MCP público `https://` com autenticação bearer ou OAuth. É o mesmo modelo de conexão com servidores remotos da especificação do MCP.
+  </Tab>
+  <Tab title="Pacote npm (stdio / npx) — descontinuado">
+    Esta opção não é mais oferecida quando você cria uma conexão, e uma conexão salva dessa forma é
+    recusada ao rodar, com uma mensagem pedindo que você a recrie apontando para uma URL remota.
+    Rodar o pacote de um fornecedor nos nossos servidores foi abandonado de propósito.
+
+    Se um fornecedor oferece **só** um pacote npm e **nenhuma** URL HTTPS, você não consegue usá-lo pelo
+    nó hoje — peça ao fornecedor um endpoint HTTPS hospedado.
+  </Tab>
+</Tabs>
+
+## Como as peças se encaixam
+
+1. Você cria uma **conexão** (URL salva + token opcional; se o servidor exigir OAuth, você faz login ao conectar)
+2. Você configura o nó **MCP Client** para usar essa conexão (ou uma URL personalizada)
+3. O **backend** chama o servidor remoto; o resultado aparece na saída do nó
+
+## Caminho A — Conexão salva (URL e token opcional)
+
+Use **Integrations** quando você tiver uma URL MCP HTTPS e, opcionalmente, um bearer token.
+
+<Steps>
+  <Step title="Abra Integrations">
+    Vá até **Integrations**, encontre **MCP** e escolha **Connect**.
+  </Step>
+  <Step title="Informe as credenciais">
+    | Campo | O que informar |
+    |-------|---------------|
+    | **Connection Name** | Rótulo opcional para a conexão (por exemplo `My MCP`) |
+    | **MCP server web address** | URL completa, incluindo `https://` (costuma terminar em `/mcp`) |
+    | **Secret token** | Só se a documentação do servidor mandar enviar uma API key ou um bearer token. Cole um token puro, um header completo como `Authorization: Bearer ...`, ou um JSON como `{"scheme":"Bearer","token":"..."}` ou `{"headers":{"x-api-key":"..."}}` |
+  </Step>
+  <Step title="Use-a no nó MCP Client">
+    1. Adicione um nó **MCP Client** ao seu flow
+    2. Na seção **Connection**, escolha a conexão que você criou
+    3. Na seção **Tool**, clique em **Load tools** e, se quiser, escolha uma ferramenta em **Select tool**
+    4. Descreva o que você quer em **Prompt** (em **Command**), ou preencha os **Arguments** da ferramenta, e execute
+  </Step>
+</Steps>
+
+## Caminho B — Servidor que exige OAuth (ex.: Magic Patterns)
+
+Alguns provedores usam OAuth (um login no navegador) em vez de uma API key fixa. Você também começa por **Integrations**, com o mesmo formulário do Caminho A.
+
+<Steps>
+  <Step title="Conecte">
+    Em **Integrations**, encontre **MCP**, informe o endereço web do servidor, deixe o token vazio e escolha **Connect**. Quando o servidor pedir OAuth, uma janela de login abre. Conclua o login nela.
+  </Step>
+  <Step title="Aguarde a confirmação">
+    A janela fecha sozinha e o FluxPrompt mostra **Connected successfully**. A conexão agora está salva. Se o login falhar, você vê a mensagem de erro do provedor.
+  </Step>
+  <Step title="Configure o nó">
+    No nó **MCP Client**, escolha a nova conexão em **Connection**. Carregue as ferramentas, escolha uma se quiser, e execute.
+  </Step>
+</Steps>
+
+## Referência campo a campo
+
+### MCP Server URL
+
+O endpoint HTTPS completo. Com um workspace e uma conexão salva, este campo fica oculto. Sem workspace, informe-o diretamente ou conecte a saída de outro nó ao handle da URL.
+
+### Connection
+
+Lista as conexões MCP de Integrations (suas e dos colegas), incluindo servidores em que você fez login com OAuth. O backend usa a URL e as credenciais armazenadas via `integrationId`.
+
+### Auth token
+
+Bearer token manual, para quando você não usa uma conexão salva. Fica oculto com um workspace e uma conexão salva, a menos que o handle `authToken` esteja conectado.
+
+### Tool
+
+1. **Load tools** — busca a lista de ferramentas no servidor. O botão fica desativado até você escolher uma conexão ou informar uma URL de servidor, e tem um curto intervalo de espera depois de cada clique.
+2. **Select tool** — opcional; deixe em **Using prompt** para que o prompt escolha a ferramenta, ou escolha uma para fixá-la
+3. **Tool Name** — aparece quando você não tem uma lista de ferramentas carregada, ou quando o nome vem de um handle conectado a outro nó
+4. **Arguments** — aparece quando a ferramenta selecionada publica um schema. Use **Show/Hide** para abrir os campos; os obrigatórios são marcados com `*`.
+
+### Command
+
+**Prompt** — descreva o que você quer em linguagem natural. O prompt nunca é enviado ao servidor MCP: o FluxPrompt o lê para escolher a ferramenta quando nenhuma está selecionada, e para preencher os argumentos da ferramenta que você deixar vazios. Ele não pode ficar vazio.
+
+### Prompt e argumentos
+
+Não há seletor de modo. O que você preenche decide como a chamada é montada:
+
+| Você define | O que acontece |
+|---------|--------------|
+| Nenhuma ferramenta selecionada (**Using prompt**) | O prompt escolhe a ferramenta e monta os argumentos dela. |
+| Uma ferramenta selecionada, **Arguments** vazio | O prompt preenche os argumentos a partir do schema da ferramenta. |
+| Uma ferramenta selecionada, **Arguments** preenchido | Os valores são enviados como estão; o prompt não é usado para inferir argumentos. |
+
+## Exemplos práticos
+
+<Accordion title="Host oficial de referência do MCP (HTTPS)">
+  1. Em **Integrations → MCP**, crie uma conexão com a URL de referência
+  2. No nó, selecione essa conexão, clique em **Load tools** e, se quiser, escolha uma ferramenta
+  3. Comece com uma instrução simples em **Prompt** e sem argumentos
+</Accordion>
+
+<Accordion title="Magic Patterns (OAuth)">
+  1. Em **Integrations → MCP**, informe o endereço web do servidor e escolha **Connect**; depois, conclua o login na janela do OAuth
+  2. No nó, selecione a nova conexão em **Connection**
+  3. Carregue as ferramentas, escolha uma se quiser, e use **Prompt** para descrever o design ou a ação
+</Accordion>
+
+<Accordion title="Traga o seu próprio MCP remoto (Cloudflare ou parecido)">
+  1. Faça o deploy do seu servidor para obter uma URL estável `https://.../mcp`
+  2. Se o guia disser "API key in Authorization: Bearer", cole essa chave ao criar a conexão
+  3. Salve, selecione a conexão no nó, carregue as ferramentas e execute
+</Accordion>
+
+## Encadeamento com outros nós
+
+### Referenciando a saída deste nó
+
+Use placeholders como `{{mylabel.text}}`, em que `mylabel` é o rótulo do nó (em minúsculas, sem espaços) e `text` é o campo de saída.
+
+**Exemplo:** se o rótulo do nó for **GitHub MCP**, use `{{githubmcp.text}}`.
+
+### Alimentando o nó MCP a partir de nós anteriores
+
+Conecte handles a **MCP Server URL**, **Tool Name**, **Prompt**, **Arguments** e **Auth token** para que as etapas anteriores forneçam os valores dinamicamente.
+
+## Árvore de decisão: Prompt vs Arguments
+
+1. **Você tem os valores exatos do exemplo do fornecedor?** → Selecione a ferramenta e preencha **Arguments**
+2. **O propósito da ferramenta é fácil de descrever em uma frase?** → Deixe **Arguments** vazio e descreva em **Prompt**
+3. **A ferramenta precisa de nomes de campo muito precisos e de zero interpretação?** → Selecione a ferramenta e preencha **Arguments**
+
+## Solução de problemas
+
+| Problema | O que verificar |
+|---------|---------------|
+| Select a workspace | HTTP salvo e alguns fluxos OAuth precisam do contexto de um workspace |
+| Nenhuma ferramenta / lista vazia | URL errada, falta de `https://`, token ausente ou expirado |
+| Ferramenta não aparece na lista | Clique em **Load tools** de novo depois de mudanças |
+| A janela de login OAuth mostra um erro | Reconecte por **Integrations**; a mensagem diz o que o provedor recusou |
+| Erros de prompt | **Prompt** não pode ficar vazio ("Prompt is required") |
+| Erros de argumentos | **Arguments (JSON)** precisa ser um único objeto JSON, como `{"query":"invoices"}`; um objeto vazio conta como não definido |
+| Espera longa / timeout | Servidores remotos podem ser lentos; tente de novo ou restrinja a requisição |
+| Conexão não pronta (canvas) | Aguarde a conexão ao vivo terminar e execute de novo |
+
+## Segurança e boas práticas
+
+<Warning>
+  Trate bearer tokens como senhas. Revogue-os se forem expostos. Conecte-se apenas a URLs MCP confiáveis.
+</Warning>
+
+- Prefira conexões salvas a colar segredos no nó
+- Os membros do workspace podem usar conexões criadas pelos colegas, então compartilhe uma conexão só quando a sua organização aprovar
+- Copiar um flow para outro workspace não transfere o acesso às integrações
