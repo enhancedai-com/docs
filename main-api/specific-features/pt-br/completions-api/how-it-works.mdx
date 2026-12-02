@@ -71,7 +71,7 @@ Antes de chamar o modelo, o FluxPrompt verifica a requisição nesta ordem. A pr
 | O corpo é válido: campos obrigatórios, tipos e [limites](/main-api/specific-features/pt-br/completions-api/chat-completions#limites) | `400 invalid_request_error` |
 | O modelo existe e está ativo, e não está obsoleto, a menos que você tenha optado pela substituição | `400 model_not_found`, `400 model_deprecated` |
 | O provedor do modelo é suportado por esta API | `400 unsupported_provider` |
-| O modelo aceita imagens, quando a requisição tem imagens | `400 model_not_vision_capable` |
+| O modelo aceita imagens, quando a requisição tem imagens. O Jev aceita, e as imagens dele são conferidas aqui: onde estão, quantas são e o tipo inline | `400 model_not_vision_capable`, `400 invalid_image_url` |
 | O modelo suporta chamada de ferramentas, quando a requisição tem ferramentas | `400 model_not_tool_capable`, `400 invalid_tool_choice` |
 | Os marcadores de cache são válidos | `400 cache_ttl_not_supported`, `400 too_many_cache_markers` |
 | As opções do provedor não alteram o preço | `400 unsupported_provider_option` |
