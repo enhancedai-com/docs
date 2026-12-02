@@ -105,8 +105,11 @@ accepts back through **Edit Agent JSON**. Needs the `read` scope.
 - Without `versionId` you get the live version — the one a run uses.
 - `versionId` in the response is the version the export was read from. `null` means the agent has no
   version control, or no live version yet; check `versionControlEnabled` with `get_agent`.
-- Every stored field is kept. The editor import reads only `nodes` and `edges`, so the whole export can
-  be pasted there.
+- Every stored field is kept, with one exception: a Small Memory node (`fluxObject`) that is not in chat
+  mode is exported without `data.entries` and `data.userSessionsChat`, because the stored entries and
+  sessions are runtime state, not configuration. The editor import reads only `nodes` and `edges`, so the
+  whole export can be pasted there. An export re-created through the editor or `create_version` keeps the
+  Small Memory node and its settings, but not its contents.
 - To save an edited export as a new version, pass its `nodes` and `edges` to `create_version`.
 
 <Tip>
