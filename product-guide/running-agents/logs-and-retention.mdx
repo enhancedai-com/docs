@@ -49,6 +49,21 @@ deleted permanently.
 The list shows these columns: **Process ID**, **Source**, **Name**, **Trigger**, **Space**, **Status**,
 **Started**, **Duration** and **Started by**.
 
+### What the Trigger column shows
+
+FluxPrompt records how each run started and groups the run types into four triggers. The **Trigger**
+column and the **Trigger** filter use these groups.
+
+| Trigger | Runs it covers |
+|---------|----------------|
+| **API** | Calls to the agent's API, including the public API |
+| **Webhook** | Webhook calls, Zapier webhook calls and emails sent to the agent's address |
+| **Scheduled** | Runs started by a schedule |
+| **Manual** | **Run Agent** from the editor, and a single node run from the editor |
+| — | Runs of an agent that another agent calls through an **Agent Caller** or **Library** node, batch runs, chatbot conversations, form runs and MCP runs. The column shows **—** for them, and a **Trigger** filter other than **All triggers** does not match them. |
+
+The run page shows the same trigger in its header.
+
 <Note>
   The **Logs** page always shows the **last 30 days**, even when a space keeps its logs longer.
 </Note>

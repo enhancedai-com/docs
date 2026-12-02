@@ -177,7 +177,7 @@ Each run contains:
 | `nodeCount` | integer | |
 | `totalTokens` | integer | |
 | `cost` | number | |
-| `trigger` | `"api"` \| `"webhook"` \| `"scheduled"` \| `"manual"` \| `null` | How the run started. |
+| `trigger` | `"api"` \| `"webhook"` \| `"scheduled"` \| `"manual"` \| `null` | How the run started, in the same four groups as the **Trigger** column on the Logs page. `null` for runs that no group covers: runs started by an **Agent Caller** or **Library** node, batch runs, chatbot conversations, form runs and MCP runs. See [Logs and retention](/product-guide/running-agents/logs-and-retention#what-the-trigger-column-shows). |
 | `source` | `"agent"` \| `"node"` | `agent` for a full run, `node` for a single node run from the editor. |
 | `startedBy` | string \| null | Name of the person who started the run. |
 | `flowVersionHistoryId` | string \| null | Internal history id. Do not pass it to `get_agent` or `run_agent`. |

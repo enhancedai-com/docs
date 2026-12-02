@@ -3,7 +3,7 @@ title: "Variáveis de Ambiente"
 description: "Todas as variáveis de ambiente que o back lê, agrupadas por área, com obrigatoriedade e função de cada uma."
 ---
 
-223 env vars do back: as 220 que o `back/.env.example` lista, mais 3 que ele não lista. Legenda: **Obrigatória** = a app quebra ou uma feature falha silenciosamente sem ela, **Opcional** = tem default/fallback no código.
+224 env vars do back: as 220 que o `back/.env.example` lista, mais 4 que ele não lista. Legenda: **Obrigatória** = a app quebra ou uma feature falha silenciosamente sem ela, **Opcional** = tem default/fallback no código.
 
 ## Database
 
@@ -196,6 +196,7 @@ description: "Todas as variáveis de ambiente que o back lê, agrupadas por áre
 | NODE_ENV | Obrigatória | ambiente Node |
 | DISABLE_CRONS | Opcional | desliga todos os cron jobs |
 | FLOW_SNAPSHOT_ENABLED | Opcional | feature flag de snapshot de flow |
+| SMALL_MEMORY_ROWS | Opcional | como o back guarda como linhas as entradas de um Small Memory que não está no modo chat (`small-memory-rows-flag.ts`): `off` não grava nenhuma, `write-only` grava sem ler de volta, qualquer outro valor ou nenhum significa `on` (padrão `on`) |
 | CLAIM_CHECK_THRESHOLD_BYTES | Opcional | limiar do padrão claim-check (default 262144) |
 | CANCEL_DATA_RETENTION_DAYS | Opcional | retenção de dados de cancelamento (default 30) |
 | CANCEL_PURGE_DRY_RUN | Opcional | modo dry-run no expurgo de cancelamento |

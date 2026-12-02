@@ -51,6 +51,21 @@ que a janela são apagados para sempre.
 A lista mostra estas colunas: **Process ID**, **Source**, **Name**, **Trigger**, **Space**, **Status**,
 **Started**, **Duration** e **Started by**.
 
+### O que a coluna Trigger mostra
+
+O FluxPrompt registra como cada execução começou e agrupa os tipos de execução em quatro gatilhos. A coluna
+**Trigger** e o filtro **Trigger** usam esses grupos.
+
+| Trigger | Execuções que ele cobre |
+|---------|-------------------------|
+| **API** | Chamadas à API do agente, incluindo a API pública |
+| **Webhook** | Chamadas de webhook, chamadas de webhook do Zapier e emails enviados ao endereço do agente |
+| **Scheduled** | Execuções iniciadas por um agendamento |
+| **Manual** | **Run Agent** pelo editor e a execução de um único node pelo editor |
+| — | Execuções de um agente que outro agente chama por um node **Agent Caller** ou **Library**, execuções em lote, conversas de chatbot, execuções de formulário e execuções via MCP. A coluna mostra **—** para elas, e um filtro **Trigger** diferente de **All triggers** não as encontra. |
+
+A página da execução mostra o mesmo gatilho no cabeçalho.
+
 <Note>
   A página **Logs** sempre mostra os **últimos 30 dias**, mesmo quando um space guarda os logs por mais tempo.
 </Note>

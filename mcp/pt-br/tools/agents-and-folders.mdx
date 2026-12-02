@@ -331,6 +331,10 @@ Quando `includeNodes` é `false`, os arrays `nodes` e `edges` são omitidos e ap
 Um node de tipo removido nunca roda e não entrega nada, então as edges dele não carregam valor. O restante do agente continua funcionando. `update_node` e `connect_nodes` recusam o node, e `remove_node` o exclui. Veja [Nodes e edges](/mcp/pt-br/tools/nodes-and-edges).
 </Note>
 
+<Note>
+Um node Small Memory (`fluxObject`) que não está no modo chat volta sem `data.entries` e `data.userSessionsChat`. As entradas guardadas e as sessões por usuário são estado de execução, não configuração. O node, as configurações dele e os edges são retornados normalmente. Um Small Memory no modo chat volta sem alteração. As ferramentas de escrita que retornam um `diff` (`add_node`, `update_node`, `remove_node`, `connect_nodes` e `disconnect_nodes`) também deixam esses dois campos de fora dos nodes em `diff.added` e `diff.updated`.
+</Note>
+
 #### Campos de edge
 
 | Campo | Tipo | Descrição |
