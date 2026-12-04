@@ -3,6 +3,25 @@ title: "Changelog"
 description: "Novidades na integração MCP do FluxPrompt."
 ---
 
+## 2026-12-04 — Handles do Agent Caller e da Library são conferidos
+
+**O `connect_nodes` agora recusa um handle de Agent Caller ou Library que o agente chamado não tem.**
+
+- Uma edge que sai de um Agent Caller (`fluxBox`) ou Library (`libraryNode`) só carrega valor a partir
+  do id de um Data Output do agente chamado. `connect_nodes`, `apply_batch` e `create_version` recusam
+  `output` e qualquer outro id com `validation_error`, e a mensagem lista os handles válidos. Antes,
+  essa edge era salva e sempre carregava um valor vazio. Veja
+  [Nodes e edges](/mcp/pt-br/tools/nodes-and-edges).
+- Um `targetHandle` `<id>Text` ou `<id>FileLink` para um deles precisa nomear um Data Input do agente
+  chamado.
+- Quando o seu token não consegue ler o agente chamado, a edge é gravada com um aviso.
+- Sem handles, uma chamada a partir de um Agent Caller ou Library grava só a edge de execução e
+  retorna um aviso. Para um node terminal de exibição, ela pede um `sourceHandle` explícito.
+- **`check_agent_integrity`** ganha `callerHandles`, que lista edges gravadas desse tipo. Não muda `ok`.
+- **`get_node_type`**: os output schemas de `fluxBox` e `libraryNode` descrevem uma chave por id de
+  Data Output. A chave `message` que eles listavam nunca era gravada. `libraryNode.flowId` é o fluxo
+  referenciado.
+
 ## 2026-11-18 — Execuções agendadas leem cron de seis campos corretamente
 
 **Um agendamento registrado nos Temporal Schedules agora dispara no dia e no mês que você definiu.**
