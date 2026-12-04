@@ -436,13 +436,13 @@ nodes empilhavam todos no mesmo ponto. Omitir `position` é mais simples e melho
 
 ```json
 // requisição — sem position
-{ "agentId": "d2c2…", "node": { "id": "textgen_1", "type": "commandTextNode",
+{ "agentId": "d2c2…", "node": { "id": "commandTextNode_1", "type": "commandTextNode",
   "data": { "prompt": "Summarise the input", "aiModel": "gpt-4o", "aiSystem": "openai" } },
   "dryRun": false, "idempotencyKey": "add-textgen-1" }
 
 // resposta — posição resolvida
 { "dryRun": false, "applied": true, "placementAdjusted": true,
-  "diff": { "added": [ { "id": "textgen_1", "type": "commandTextNode",
+  "diff": { "added": [ { "id": "commandTextNode_1", "type": "commandTextNode",
     "position": { "x": 435, "y": -240 }, "width": 825, "height": 789 } ], "updated": [], "removed": [] } }
 ```
 
@@ -454,6 +454,13 @@ embutir `{{<nodeId>.<key>}}`, e em tempo de execução o runtime substitui isso 
 para a `<key>` (normalmente `text`) antes de o node executar. Nem todo campo suporta isso: leia a
 descrição de cada campo no [`get_node_type`](#get_node_type) antes de contar com isso. A mesma sintaxe
 funciona no `patch` do [`update_node`](#update_node).
+
+<Warning>
+  O id de qualquer outro nó **precisa** começar com o tipo dele e um sublinhado, como o editor escreve
+  (por exemplo `scripting_1733061245123_0.4821` para um nó `scripting`). A execução lê o tipo do nó no
+  começo do id, então qualquer outro id é recusado com `validation_error`, e a mensagem diz qual prefixo
+  usar.
+</Warning>
 
 <Warning>
   O id de um node `globalStarter` **precisa** conter a substring literal `flow-global-starter` (ex.:
@@ -578,7 +585,7 @@ adicionou. Leia `diff.edgesRemoved` / `diff.updated` para saber exatamente o que
 
 - *"Adicione um gerador de texto de IA e um node de output no agente d2c2… e conecte os dois"*
 - *"Quais campos o node webSearch aceita?"*
-- *"Desconecte a edge entre textgen_1 e output_1"*
+- *"Desconecte a edge entre commandTextNode_1 e outputObjectNode_1"*
 
 ## Relacionados
 

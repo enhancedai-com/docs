@@ -436,13 +436,13 @@ dimensions used to pile every node on the same spot. Omitting `position` is both
 
 ```json
 // request — no position
-{ "agentId": "d2c2…", "node": { "id": "textgen_1", "type": "commandTextNode",
+{ "agentId": "d2c2…", "node": { "id": "commandTextNode_1", "type": "commandTextNode",
   "data": { "prompt": "Summarise the input", "aiModel": "gpt-4o", "aiSystem": "openai" } },
   "dryRun": false, "idempotencyKey": "add-textgen-1" }
 
 // response — placement resolved
 { "dryRun": false, "applied": true, "placementAdjusted": true,
-  "diff": { "added": [ { "id": "textgen_1", "type": "commandTextNode",
+  "diff": { "added": [ { "id": "commandTextNode_1", "type": "commandTextNode",
     "position": { "x": 435, "y": -240 }, "width": 825, "height": 789 } ], "updated": [], "removed": [] } }
 ```
 
@@ -454,6 +454,13 @@ embed `{{<nodeId>.<key>}}`, and at run time the runtime substitutes that node's 
 (typically `text`) before the node executes. Not every field supports this: read each field's own
 description in [`get_node_type`](#get_node_type) before relying on it. The same syntax works in the
 `patch` of [`update_node`](#update_node).
+
+<Warning>
+  Any other node's id **must** start with its type and an underscore, as the editor writes it (e.g.
+  `scripting_1733061245123_0.4821` for a `scripting` node). The run reads a node's type from the start
+  of its id, so any other id is rejected with `validation_error`, and the message names the prefix to
+  use.
+</Warning>
 
 <Warning>
   A `globalStarter` node's id **must** contain the literal substring `flow-global-starter` (e.g.
@@ -576,7 +583,7 @@ delete a node use `remove_node`.
 
 - *"Add an AI text generator and an output node to agent d2c2… and connect them"*
 - *"What fields does the webSearch node accept?"*
-- *"Disconnect the edge between textgen_1 and output_1"*
+- *"Disconnect the edge between commandTextNode_1 and outputObjectNode_1"*
 
 ## Related
 

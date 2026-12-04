@@ -3,6 +3,19 @@ title: "Changelog"
 description: "What's new in the FluxPrompt MCP integration."
 ---
 
+## 2026-12-04 — A new node id starts with its type
+
+**`add_node` and `create_version` refuse a new node whose id does not start with its type and an underscore.**
+
+- The editor writes every node id as `<type>_…` (for example `scripting_1733061245123_0.4821`), and the
+  run reads a node's type from the start of its id. A node saved under another id, such as
+  `parse_json` for a `scripting` node, passed a wrong or empty value to the nodes it fed, with no error.
+- The `validation_error` names the prefix to use. The `globalStarter` keeps its own rule: its id
+  contains `flow-global-starter`.
+- `create_version` keeps every id the agent already has in any version, also when that node's data
+  changes, so an exported agent saves back unchanged. See
+  [`add_node`](/mcp/tools/nodes-and-edges#add_node).
+
 ## 2026-12-04 — Agent Caller and Library handles are checked
 
 **`connect_nodes` now refuses an Agent Caller or Library handle that the called agent does not have.**

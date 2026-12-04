@@ -3,6 +3,19 @@ title: "Changelog"
 description: "Novidades na integração MCP do FluxPrompt."
 ---
 
+## 2026-12-04 — O id de um nó novo começa com o tipo dele
+
+**O `add_node` e o `create_version` recusam um nó novo cujo id não começa com o tipo dele e um sublinhado.**
+
+- O editor escreve o id de todo nó como `<tipo>_…` (por exemplo `scripting_1733061245123_0.4821`), e a
+  execução lê o tipo do nó no começo do id. Um nó salvo com outro id, como `parse_json` para um nó
+  `scripting`, passava um valor errado ou vazio para os nós seguintes, sem nenhum erro.
+- O `validation_error` diz qual prefixo usar. O `globalStarter` mantém a regra dele: o id contém
+  `flow-global-starter`.
+- O `create_version` mantém todo id que o agente já tem em qualquer versão, mesmo quando os dados do
+  nó mudam, então um agente exportado salva de volta sem mudança. Veja
+  [`add_node`](/mcp/pt-br/tools/nodes-and-edges#add_node).
+
 ## 2026-12-04 — Handles do Agent Caller e da Library são conferidos
 
 **O `connect_nodes` agora recusa um handle de Agent Caller ou Library que o agente chamado não tem.**
