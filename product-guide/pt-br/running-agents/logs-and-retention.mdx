@@ -97,6 +97,7 @@ O FluxPrompt limpa os logs todos os dias:
 | Entradas e saídas dos nodes | Guardadas por 7 dias |
 | Execuções guardadas por node | As 50 mais recentes |
 | Linhas por página em Logs | 15 |
+| Small Memory em **Pass All Entries** | Passa as entradas mais novas até 16 MiB |
 
 ## Solução de problemas
 
@@ -107,6 +108,7 @@ O FluxPrompt limpa os logs todos os dias:
 | **You are not an admin of this space** | Você só pode alterar spaces que administra. |
 | Uma execução com mais de 30 dias sumiu | A página Logs mostra só os últimos 30 dias. |
 | Um node mostra **I/O expired** | As entradas e saídas dele foram removidas depois de 7 dias. O status e o texto do resultado continuam lá. |
+| Um node mostra **Small Memory "…" passed its newest … entries; … older entries were left out (16 MiB limit).** | A Small Memory que alimenta este node está em **Pass All Entries** e tem mais de 16 MiB. O node recebeu as entradas mais novas que cabem; as mais antigas continuam na memória. Para passar menos entradas de propósito, use **Pass Last X Entries**. Uma execução de um node só, no editor, mostra a mesma mensagem como notificação, não no log da execução. |
 | Não encontro a execução de outra pessoa | Num agente de sistema compartilhado, você só vê as suas próprias execuções. |
 | **No runs match your filters** | Limpe os filtros ou amplie o período. |
 
