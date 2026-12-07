@@ -92,6 +92,26 @@ adiante. O seletor de nodes agrupa os nodes em categorias:
 
 Todo agente tem um **node global**, onde a execução completa começa.
 
+### Small Memory
+
+Um node **Small Memory** guarda as entradas que outros nodes adicionam a ele, para que execuções futuras
+possam lê-las.
+
+- O FluxPrompt guarda as entradas de um Small Memory que não está no modo chat também como entradas
+  armazenadas separadas, além do próprio node.
+- **Clear Entries** apaga as entradas da sessão selecionada (a sessão padrão quando você não usa sessões).
+  Em um Small Memory que não está no modo chat, as entradas são apagadas do FluxPrompt, e não só do canvas.
+  Owners, Admins e Builders podem usar.
+- Se o agente tem controle de versão, limpe as entradas em uma versão de trabalho. Na versão live,
+  **Clear Entries** falha com **This flow uses version control. The live version is read-only — select or
+  create a working version before editing.**
+- Quando execuções do mesmo agente se sobrepõem e rodam no worker, como as linhas de um lote, todas as
+  entradas de cada execução são mantidas. Execuções por API, MCP e editor usam o loop próprio do back, que
+  ainda pode perder uma entrada quando duas execuções se sobrepõem, como antes.
+- O [MCP](/mcp/pt-br/overview) não devolve as entradas guardadas de um Small Memory que não está no modo
+  chat. Veja [`get_agent`](/mcp/pt-br/tools/agents-and-folders#get_agent) e
+  [`export_agent`](/mcp/pt-br/tools/versioning#export_agent).
+
 ## Execuções
 
 Uma **execução** (run) é uma vez em que o agente roda. Ela pode começar de várias formas:

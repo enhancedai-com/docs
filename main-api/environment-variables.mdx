@@ -3,7 +3,7 @@ title: "Environment Variables"
 description: "Every environment variable the back reads, grouped by area, with whether it is required and what it does."
 ---
 
-223 back env vars: the 220 that `back/.env.example` lists, plus 3 it does not. Legend: **Required** = app breaks or a feature silently fails without it, **Optional** = has a default/fallback in code.
+224 back env vars: the 220 that `back/.env.example` lists, plus 4 it does not. Legend: **Required** = app breaks or a feature silently fails without it, **Optional** = has a default/fallback in code.
 
 ## Database
 
@@ -196,6 +196,7 @@ description: "Every environment variable the back reads, grouped by area, with w
 | NODE_ENV | Required | Node environment |
 | DISABLE_CRONS | Optional | kill switch for all cron jobs |
 | FLOW_SNAPSHOT_ENABLED | Optional | feature flag for flow snapshots |
+| SMALL_MEMORY_ROWS | Optional | how the back stores the entries of a Small Memory that is not in chat mode as rows (`small-memory-rows-flag.ts`): `off` writes none, `write-only` writes them without reading them back, any other value or none means `on` (default `on`) |
 | CLAIM_CHECK_THRESHOLD_BYTES | Optional | claim-check pattern threshold (default 262144) |
 | CANCEL_DATA_RETENTION_DAYS | Optional | cancellation data retention (default 30) |
 | CANCEL_PURGE_DRY_RUN | Optional | dry-run mode for cancellation purge |

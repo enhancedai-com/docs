@@ -63,6 +63,38 @@ Three deliberate choices in this copy, worth knowing before you change it:
   body executes for the allowed items and the flow carries on with partial results. Calling it
   "stopped" would be a lie in the other direction.
 
+## Sub-flow cycles and depth in the worker
+
+The four ceilings above belong to the back's own loop. A run that goes through the worker's workflow
+engine has its own refusals for **Flow Caller** (`fluxBox`) and **Library** (`libraryNode`) nodes. With
+`engine_in_workflow` off, as in production, this applies to the rows of a batch; API, MCP and editor runs
+keep the back's own loop and its checks.
+
+The worker tracks the chain of flows a run has called. It refuses a call before the called flow starts, and
+the calling node fails with the refusal's own message:
+
+| Refusal | Worker failure type | Message |
+|---|---|---|
+| A flow calls a flow already in its chain, including itself | `SubFlowCycle` | `Sub-flow cycle: A -> B -> A`, where each name is a flow ID and the last one is the flow that was called again |
+| The chain is deeper than three levels of called flows | `SubFlowDepthExceeded` | `Sub-flow depth 4 exceeds ceiling 3`, where `4` is the depth that was refused |
+
+Neither refusal is retried. The code is `subflow-chain.ts` and `process-flow.workflow.ts`
+(`SUBFLOW_REFUSAL_TYPES`) in the worker.
+
+## Sequence range in the worker
+
+The **Sequence** node (`arrayNode`) takes a first and a last position, `startingPoint` and `endingPoint`.
+The editor saves them as strings. In the worker:
+
+- Each field accepts a whole number of 1 or more, or a string that holds one, such as `"3"`. Any other
+  value falls back to the first item for `startingPoint` and to the last item for `endingPoint`. With
+  `auto` on, the loop runs to the last item.
+- The loop body receives the items of the range. A range from 3 to 5 feeds items 3, 4 and 5 to the body.
+- A batch row loops over the list its own run resolved, not over the list saved on the node before the run.
+
+The back's own loop, which runs API, MCP and editor runs while `engine_in_workflow` is off, is unchanged: it
+feeds the body the first items of the list, from the start, whatever range you set.
+
 ## Where the stop is recorded
 
 A run that hits a stop ceiling is **not** a success and **not** a cancellation. It reports as an
