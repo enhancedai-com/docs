@@ -70,6 +70,20 @@ A página da execução mostra o mesmo gatilho no cabeçalho.
   A página **Logs** sempre mostra os **últimos 30 dias**, mesmo quando um space guarda os logs por mais tempo.
 </Note>
 
+## Execuções iniciadas por outro agente
+
+Quando um agente chama outro agente por um nó **Flow Caller** ou **Library**, o agente chamado registra a sua
+própria execução:
+
+- A aba **Logs** do agente chamado lista a execução com **Called by agent `<agent ID>` · run `<run ID>`** abaixo
+  do tipo de execução. A linha mostra apenas IDs, nunca o nome do agente que chamou, porque ele pode pertencer
+  a outra organização. Quando o ID do agente que chamou não foi registrado, a linha mostra
+  **Called by run `<run ID>`**.
+- O custo da execução que chamou já inclui o custo das execuções que ela chamou, então não some os dois. Cada
+  etapa é cobrada uma única vez.
+- No log da execução que chamou, um nó **Flow Caller** mostra a execução chamada como uma sub-execução, e um nó
+  **Library** mostra as etapas do agente chamado dentro do nó.
+
 ## Definir por quanto tempo um space guarda os logs
 
 <Steps>

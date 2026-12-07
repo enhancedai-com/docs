@@ -68,6 +68,20 @@ The run page shows the same trigger in its header.
   The **Logs** page always shows the **last 30 days**, even when a space keeps its logs longer.
 </Note>
 
+## Runs started by another agent
+
+When an agent calls another agent through a **Flow Caller** or **Library** node, the called agent records its
+own run:
+
+- The called agent's **Logs** tab lists the run with **Called by agent `<agent ID>` · run `<run ID>`** under
+  its run type. The line shows IDs only, never the calling agent's name, because the calling agent can belong
+  to another organization. When the calling agent's ID was not recorded, the line reads
+  **Called by run `<run ID>`**.
+- The calling run's cost already includes the cost of the runs it called, so do not add them together. You
+  are billed once for each step.
+- In the calling run's log, a **Flow Caller** node shows the called run as a sub-run, and a **Library** node
+  shows the called agent's steps inside the node.
+
 ## Set how long a space keeps its logs
 
 <Steps>
