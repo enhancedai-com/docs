@@ -1,7 +1,7 @@
 ---
 title: "Web Search"
 sidebarTitle: "Web Search"
-description: "Performs a Google search through SerpApi (Web Search, Location, News or Images). Output is a single serialized text string, not a structured results array."
+description: "Performs a Google search or a Google Trends lookup through SerpApi (Web Search, Location, News, Images, Trends or Trending Now). Output is a single serialized text string, not a structured results array."
 ---
 
 <Info>
@@ -13,10 +13,14 @@ description: "Performs a Google search through SerpApi (Web Search, Location, Ne
 SuperChat reads this text word for word in its system prompt.
 
 ```markdown superchat-guide
-Web Search — Searches Google and returns the results as one text string. Supports Web Search, Location, News and Images modes.
+Web Search — Searches Google, or looks up Google Trends, and returns the results as one text string. Supports Web Search, Location, News, Images, Trends and Trending Now. Google Trends has no node of its own: use Web Search with type Trends or Trending Now.
 FIELDS:
-- query: Search query string. Keep it concise and search-engine-friendly. Can include dynamic variables from upstream.
-- type: Search type — Web Search, Location, News or Images. Other types the editor shows (Patents, Shopping, etc.) fail at run time.
+- query: Search query string. Keep it concise and search-engine-friendly. Can include dynamic variables from upstream. Required for every type except Trending Now.
+- type: Search type — Web Search, Location, News, Images, Trends (interest over time for the query) or Trending Now (what is trending, no query). Other types the editor shows (Patents, Shopping, etc.) fail at run time.
+- geo: Trends and Trending Now only. Location code such as US, BR or US-CA. Empty means worldwide.
+- category: Trends and Trending Now only. SerpApi category id as a string. Empty means all categories.
+- timeRange: Trending Now only. 4h, 24h, 48h or 7d.
+- activeTrendsOnly: Trending Now only. true returns only trends that are still active.
 TIP: Good queries are specific and short. For dynamic queries, write as a template referencing upstream data.
 ```
 
@@ -27,13 +31,13 @@ TIP: Good queries are specific and short. For dynamic queries, write as a templa
   "type": "webSearch",
   "label": "Web Search",
   "category": "Integration",
-  "description": "Performs a Google search through SerpApi (Web Search, Location, News or Images). Output is a single serialized text string, not a structured results array.",
+  "description": "Performs a Google search or a Google Trends lookup through SerpApi (Web Search, Location, News, Images, Trends or Trending Now). Output is a single serialized text string, not a structured results array.",
   "inputSchema": {
     "type": "object",
     "properties": {
       "query": {
         "type": "string",
-        "description": "Fallback query, used only when queryData is empty. When a variable is linked into the \"query\" handle, queryData takes precedence. Supports \"{{<nodeId>.<key>}}\" interpolation (e.g. \"latest news {{var_input_company_001.text}}\"): at run time this is replaced with that node's schema entry for <key> (typically \"text\", populated from the referenced node's output). Unresolved placeholders (unknown nodeId or key) are left in the string as-is, verbatim."
+        "description": "Fallback query, used only when queryData is empty. Required for every type except \"Trending Now\". When a variable is linked into the \"query\" handle, queryData takes precedence. Supports \"{{<nodeId>.<key>}}\" interpolation (e.g. \"latest news {{var_input_company_001.text}}\"): at run time this is replaced with that node's schema entry for <key> (typically \"text\", populated from the referenced node's output). Unresolved placeholders (unknown nodeId or key) are left in the string as-is, verbatim."
       },
       "queryData": {
         "type": "array",
@@ -54,16 +58,16 @@ TIP: Good queries are specific and short. For dynamic queries, write as a templa
       },
       "type": {
         "type": "string",
-        "description": "Search vertical. Defaults to \"Web Search\". The editor also shows Patents, Patent Details, Lens, Shop and Shopping, but the run has no search for them and fails.",
-        "enum": ["Web Search", "Location", "News", "Images"]
+        "description": "Search vertical. Defaults to \"Web Search\". \"Trends\" runs SerpApi's google_trends engine on the query (interest over time, else interest by region or related queries). \"Trending Now\" runs google_trends_trending_now and needs no query. The editor also shows Patents, Patent Details, Lens, Shop and Shopping, but the run has no search for them and fails.",
+        "enum": ["Web Search", "Location", "News", "Images", "Trends", "Trending Now"]
       },
       "country": {
         "type": "string",
-        "description": "Sent to SerpApi as gl. Defaults to \"us\" when absent. The editor writes a country name from its list, e.g. \"United States\"."
+        "description": "Sent to SerpApi as gl. Defaults to \"us\" when absent. The editor writes a country name from its list, e.g. \"United States\". Not used by Trends or Trending Now: use geo for those."
       },
       "language": {
         "type": "string",
-        "description": "Sent to SerpApi as hl. Defaults to \"en\" when absent. The editor writes a country name from its list, e.g. \"United States\"."
+        "description": "Sent to SerpApi as hl. Defaults to \"en\" when absent. The editor writes a country name from its list, e.g. \"United States\". For Trends and Trending Now use a language code such as \"en\" or \"pt-BR\"."
       },
       "page": {"type": "number", "description": "Result page number. Defaults to 1. The editor does not offer this setting."},
       "results": {
@@ -74,7 +78,24 @@ TIP: Good queries are specific and short. For dynamic queries, write as a templa
       "lat": {"type": "string", "description": "Editor setting shown for type \"Location\"; the run does not send it."},
       "lng": {"type": "string", "description": "Editor setting shown for type \"Location\"; the run does not send it."},
       "start": {"type": "number", "description": "Editor setting shown for type \"Location\"; the run does not send it."},
-      "patentId": {"type": "string", "description": "No effect: nothing writes or reads it at run time."}
+      "patentId": {"type": "string", "description": "No effect: nothing writes or reads it at run time."},
+      "geo": {
+        "type": "string",
+        "description": "Location code sent to SerpApi as geo, e.g. \"US\", \"BR\" or \"US-CA\". type \"Trends\" and \"Trending Now\" only. Empty means worldwide."
+      },
+      "category": {
+        "type": "string",
+        "description": "SerpApi category id as a string. type \"Trends\" (sent as cat) and \"Trending Now\" (sent as category_id) only. Empty means all categories."
+      },
+      "timeRange": {
+        "type": "string",
+        "description": "Time window. type \"Trending Now\" only.",
+        "enum": ["4h", "24h", "48h", "7d"]
+      },
+      "activeTrendsOnly": {
+        "type": "boolean",
+        "description": "When true, only trends that are still active are returned. type \"Trending Now\" only. Defaults to false."
+      }
     },
     "required": []
   },
@@ -105,8 +126,9 @@ TIP: Good queries are specific and short. For dynamic queries, write as a templa
     ],
     "workerModule": "src/modules/nodes/web-search",
     "workerFields": [
-      "autocorrect", "country", "errorMessage", "errorStatusCode", "executionStatus", "label",
-      "language", "page", "query", "queryData", "results", "text", "type"
+      "activeTrendsOnly", "autocorrect", "category", "country", "errorMessage",
+      "errorStatusCode", "executionStatus", "geo", "label", "language", "page", "query",
+      "queryData", "results", "text", "timeRange", "type"
     ]
   },
   "internalFields": {},

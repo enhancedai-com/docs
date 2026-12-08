@@ -19,6 +19,18 @@ description: "Connects to a configured third-party service to pull or push data.
   "inputSchema": {
     "type": "object",
     "properties": {
+      "descriptionFormat": {
+        "type": "string",
+        "description": "ClickUp create task only. \"markdown\" sends the description as markdown_content; any other value, or none, sends it as plain description."
+      },
+      "customItemId": {
+        "type": "string",
+        "description": "ClickUp create task only. The ClickUp task type id, a whole number (as a number or a string), sent as custom_item_id. Empty means the default task type; anything else is refused."
+      },
+      "customFields": {
+        "type": "string",
+        "description": "ClickUp create task only. A JSON array (or its string form) of {\"id\": \"<field id>\", \"value\": <value>} objects, sent as custom_fields. Any other shape is refused."
+      },
       "provider": {
         "type": "string",
         "description": "Which service this node talks to. These are the providers a node can be authored for through the MCP: clickup, hubspot, mcp, notion, pinecone, slack, stripe, supabase, wordpress, zapier. For clickup, the workspace, space, folder, list, status and assignee values are ids from the connected account — call list_integration_options with the integrationId of this node to get them instead of guessing. The \"mcp\" provider talks to a saved MCP server connection and has a single operation: set mode to push and pushAction to call_tool, with toolName and an optional toolArguments JSON object. It exposes no pull: a tool catalogue carries no dependable read/write signal, so the product offers no mode choice for it. It takes an explicit tool name — unlike the mcpNode, it does not pick a tool or build arguments from a prompt. Left without an enum on purpose — the product carries provider entries beyond this list, and reporting one of them as invalid would flag a node that runs."
@@ -1314,9 +1326,10 @@ description: "Connects to a configured third-party service to pull or push data.
     ],
     "workerModule": "src/modules/nodes/third-party-integration",
     "workerFields": [
-      "Data", "amountDollars", "blobConfig", "blobConfigData", "blockKitJson", "connectedByUserId",
-      "content", "currency", "customHeaders", "customerEmail", "customerId", "customerName",
-      "dateFrom", "dateTo", "description", "dueDate", "errorMessage", "errorStatusCode",
+      "Data", "amountDollars", "blobConfig", "blobConfigData", "blockKitJson",
+      "connectedByUserId", "content", "currency", "customFields", "customHeaders",
+      "customItemId", "customerEmail", "customerId", "customerName", "dateFrom", "dateTo",
+      "description", "descriptionFormat", "dueDate", "errorMessage", "errorStatusCode",
       "executionStatus", "fileUrl", "idPrefix", "ids", "integrationId", "invoiceId", "label",
       "limit", "metadataFilter", "metadataJson", "mode", "name", "namespaceOverride",
       "paginationToken", "payload", "post_at", "priceRecurringInterval", "productId",

@@ -19,6 +19,18 @@ description: "Reads from and writes to HubSpot (deals, contacts, companies). It 
   "inputSchema": {
     "type": "object",
     "properties": {
+      "descriptionFormat": {
+        "type": "string",
+        "description": "ClickUp create task only. \"markdown\" sends the description as markdown_content; any other value, or none, sends it as plain description."
+      },
+      "customItemId": {
+        "type": "string",
+        "description": "ClickUp create task only. The ClickUp task type id, a whole number (as a number or a string), sent as custom_item_id. Empty means the default task type; anything else is refused."
+      },
+      "customFields": {
+        "type": "string",
+        "description": "ClickUp create task only. A JSON array (or its string form) of {\"id\": \"<field id>\", \"value\": <value>} objects, sent as custom_fields. Any other shape is refused."
+      },
       "mode": {
         "type": "string",
         "description": "'pull' reads records, 'push' creates or updates them. Absent means pull, which is what every flow saved before writes landed relies on.",
@@ -228,9 +240,10 @@ description: "Reads from and writes to HubSpot (deals, contacts, companies). It 
     ],
     "workerModule": "src/modules/nodes/third-party-integration",
     "workerFields": [
-      "Data", "amountDollars", "blobConfig", "blobConfigData", "blockKitJson", "connectedByUserId",
-      "content", "currency", "customHeaders", "customerEmail", "customerId", "customerName",
-      "dateFrom", "dateTo", "description", "dueDate", "errorMessage", "errorStatusCode",
+      "Data", "amountDollars", "blobConfig", "blobConfigData", "blockKitJson",
+      "connectedByUserId", "content", "currency", "customFields", "customHeaders",
+      "customItemId", "customerEmail", "customerId", "customerName", "dateFrom", "dateTo",
+      "description", "descriptionFormat", "dueDate", "errorMessage", "errorStatusCode",
       "executionStatus", "fileUrl", "idPrefix", "ids", "integrationId", "invoiceId", "label",
       "limit", "metadataFilter", "metadataJson", "mode", "name", "namespaceOverride",
       "paginationToken", "payload", "post_at", "priceRecurringInterval", "productId",
