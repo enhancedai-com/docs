@@ -1,0 +1,366 @@
+---
+title: "Documentação companheira"
+description: "Leia, substitua e regenere o documento markdown companheiro anexado a um agente, pasta, space, organização ou ao seu próprio usuário — 15 endpoints, todos retornando markdown puro."
+---
+
+<Badge>v1.4</Badge>
+
+Todo agente, pasta, space, organização e usuário tem um **documento companheiro**: um arquivo markdown que descreve o que ele é, para que serve e o que um assistente não deve mudar sem perguntar. Você pode lê-lo, substituí-lo e pedir à plataforma que o atualize — é o mesmo documento que você vê na interface do FluxPrompt.
+
+São 15 endpoints: cinco coisas que você pode documentar, três ações que você pode fazer em cada uma.
+
+## O que um documento companheiro contém
+
+Todo documento tem dois tipos de seção, e entender a diferença é todo o segredo para usar estes endpoints com segurança.
+
+| | Preenchidas pela plataforma | Preenchidas por você |
+| --- | --- | --- |
+| Exemplos em um agente | `Flow ID`, `Operational status`, `Required inputs` | `Purpose`, `Success criteria`, `Business rules` |
+| Quem mantém atualizado | A plataforma, a partir de dados ao vivo | Você, a sua equipe ou um assistente |
+| O que o "regenerate" faz com elas | Reescreve | Deixa exatamente como estão |
+
+Então um documento é metade ficha técnica, metade manual. A metade de ficha técnica nunca é sua para manter, e a metade de manual nunca é sobrescrita.
+
+<Info>
+As seções que você ainda não preencheu aparecem como um título vazio — só `## Purpose`, sem nada embaixo. Isso é proposital: um título vazio avisa a você (e a qualquer assistente que esteja lendo) que ainda falta alguma coisa.
+</Info>
+
+## Os cinco escopos
+
+| Escopo | Segmento do caminho | Qual id usar |
+| --- | --- | --- |
+| Agente | `agents/:id` | O UUID do agente — o `id` de [listar agentes](/main-api/specific-features/pt-br/integrations-api/list-agents). |
+| Pasta | `folders/:id` | O UUID da pasta — o `id` de [listar pastas](/main-api/specific-features/pt-br/integrations-api/list-folders). |
+| Space | `spaces/:id` | O UUID do space, o mesmo que a interface do FluxPrompt mostra. |
+| Organização | `organizations/:id` | O UUID da organização (empresa). |
+| Você mesmo | `me` | Sem id. Sempre significa o dono da API key com que você está chamando. |
+
+<Note>
+`me` não tem id de propósito — você só alcança o seu próprio documento de usuário, nunca o de outra pessoa.
+</Note>
+
+## Os 15 endpoints
+
+| O quê | Método | URL |
+| --- | --- | --- |
+| Ler o documento de um agente | `GET` | `{{baseUrl}}/integrations/agents/<id>/documentation` |
+| Substituir o documento de um agente | `PUT` | `{{baseUrl}}/integrations/agents/<id>/documentation` |
+| Atualizar o documento de um agente | `POST` | `{{baseUrl}}/integrations/agents/<id>/documentation/regenerate` |
+| Ler o documento de uma pasta | `GET` | `{{baseUrl}}/integrations/folders/<id>/documentation` |
+| Substituir o documento de uma pasta | `PUT` | `{{baseUrl}}/integrations/folders/<id>/documentation` |
+| Atualizar o documento de uma pasta | `POST` | `{{baseUrl}}/integrations/folders/<id>/documentation/regenerate` |
+| Ler o documento de um space | `GET` | `{{baseUrl}}/integrations/spaces/<id>/documentation` |
+| Substituir o documento de um space | `PUT` | `{{baseUrl}}/integrations/spaces/<id>/documentation` |
+| Atualizar o documento de um space | `POST` | `{{baseUrl}}/integrations/spaces/<id>/documentation/regenerate` |
+| Ler o documento de uma organização | `GET` | `{{baseUrl}}/integrations/organizations/<id>/documentation` |
+| Substituir o documento de uma organização | `PUT` | `{{baseUrl}}/integrations/organizations/<id>/documentation` |
+| Atualizar o documento de uma organização | `POST` | `{{baseUrl}}/integrations/organizations/<id>/documentation/regenerate` |
+| Ler o seu próprio documento | `GET` | `{{baseUrl}}/integrations/me/documentation` |
+| Substituir o seu próprio documento | `PUT` | `{{baseUrl}}/integrations/me/documentation` |
+| Atualizar o seu próprio documento | `POST` | `{{baseUrl}}/integrations/me/documentation/regenerate` |
+
+Se você ainda não configurou `{{baseUrl}}` e `{{apiKey}}` no Postman, faça isso primeiro — o passo 2 da [visão geral](/main-api/specific-features/pt-br/integrations-api/overview) mostra como.
+
+## As respostas são markdown, não JSON
+
+É isso que mais surpreende as pessoas. Cada um destes 15 endpoints responde com o próprio documento, como texto markdown puro:
+
+```http
+HTTP/1.1 200 OK
+Content-Type: text/markdown; charset=utf-8
+```
+
+<Warning>
+No Postman, o painel de resposta pode abrir na aba **Pretty** e não mostrar nada útil, porque não há JSON para formatar. Clique em **Raw** (ou **Preview**) para ver o documento. Não há nada de errado com a sua requisição.
+</Warning>
+
+Só o `PUT` *envia* JSON. Tudo o que o servidor devolve é markdown.
+
+## Leia um documento
+
+<Steps>
+  <Step title="Abra uma nova aba no Postman">
+    Clique em **+ New Tab** ou pressione `Ctrl/Cmd + T`.
+  </Step>
+  <Step title="Defina o método e a URL">
+    Defina o método como **GET** e cole:
+
+    ```text
+    {{baseUrl}}/integrations/agents/<flowId>/documentation
+    ```
+
+    Substitua `<flowId>` pelo `id` do agente. Para o seu próprio documento, use `{{baseUrl}}/integrations/me/documentation`.
+  </Step>
+  <Step title="Adicione o header da API key">
+    Na aba **Headers**:
+
+    | Key | Value |
+    |-----|-------|
+    | `api-key` | `{{apiKey}}` |
+  </Step>
+  <Step title="Envie e clique em Raw">
+    Clique em **Send** e mude o painel de resposta para **Raw**.
+  </Step>
+</Steps>
+
+### Exemplo de resposta
+
+```markdown
+## Flow name
+Weekly Invoice Digest
+
+## Flow ID
+`9f2b3c4a-1111-2222-3333-444455556666`
+
+## Space
+Finance Ops
+
+## Folder
+Billing
+
+## Operational status
+Operational — the last 12 run(s) all succeeded.
+
+## Last successful run
+2026-08-13T06:02:11.418Z
+
+## Summary
+Collects every unpaid invoice from the billing database and emails a digest to the finance team each Monday.
+
+## Purpose
+Give the finance team one Monday-morning list instead of five ad-hoc queries.
+
+## Trigger / entry point
+- Schedule (cron)
+- API / manual run
+
+## Required inputs
+- Reporting week — `varInputNode_week`
+
+## Optional inputs
+_None detected._
+
+## Expected outputs
+- Digest email body — `outputObjectNode_digest`
+
+## Required secrets / credentials
+- Billing database connection
+- SMTP credentials
+
+## Success criteria
+Every unpaid invoice older than 7 days appears exactly once, and the email arrives before 08:00.
+
+## Known failure modes
+- 2026-07-28T06:00:44.102Z — SQL connection timed out
+
+## Things Super Chat should avoid changing without confirmation
+The 7-day threshold and the recipient list.
+```
+
+<Note>
+`_None detected._` significa que a plataforma procurou e não encontrou nada — aquela seção está em dia. Um título **vazio**, sem nada embaixo, significa que ninguém escreveu aquela parte ainda.
+</Note>
+
+## Substitua um documento
+
+O `PUT` sobrescreve o documento inteiro com o markdown que você envia. Use-o quando você mantém a documentação no seu próprio sistema e quer que o FluxPrompt a espelhe, ou quando um assistente redigiu uma versão melhor.
+
+<Steps>
+  <Step title="Defina o método e a URL">
+    Defina o método como **PUT** e cole:
+
+    ```text
+    {{baseUrl}}/integrations/agents/<flowId>/documentation
+    ```
+  </Step>
+  <Step title="Adicione os headers">
+    | Key | Value |
+    |-----|-------|
+    | `api-key` | `{{apiKey}}` |
+    | `Content-Type` | `application/json` |
+  </Step>
+  <Step title="Adicione o corpo">
+    Na aba **Body**, escolha **raw** e selecione **JSON**. O corpo é um objeto JSON com um único campo, `md`, que contém o documento inteiro como uma só string.
+  </Step>
+  <Step title="Envie">
+    Clique em **Send** e leia a resposta na aba **Raw** — é o documento exatamente como foi armazenado.
+  </Step>
+</Steps>
+
+### Corpo da requisição
+
+<ParamField body="md" type="string" required>
+  O documento completo, em markdown. Não pode ser vazio.
+</ParamField>
+
+```json
+{
+  "md": "## Purpose\nGive the finance team one Monday-morning list.\n\n## Success criteria\nEvery unpaid invoice older than 7 days appears exactly once.\n"
+}
+```
+
+<Warning>
+Strings JSON não podem conter quebras de linha reais. Escreva cada nova linha como `\n`, como no exemplo acima. A maioria dos editores e todas as linguagens de script fazem isso por você — no Postman, o caminho mais fácil é colar o seu markdown em um utilitário que converta as quebras em `\n`, ou montar a requisição a partir de um script.
+</Warning>
+
+### O que o servidor faz com o que você envia
+
+A resposta nem sempre é idêntica byte a byte ao seu corpo. A plataforma garante que todo documento tenha o conjunto completo de títulos do seu escopo, então **qualquer seção obrigatória que falte no seu markdown é acrescentada como um título vazio**.
+
+Envie isto:
+
+```json
+{ "md": "## Purpose\nDrafts the weekly digest.\n" }
+```
+
+E a resposta traz a sua seção `## Purpose` seguida de `## Flow name`, `## Flow ID`, `## Summary`, `## Success criteria` e todos os outros títulos obrigatórios, vazios e esperando conteúdo. Nada do que você escreveu é removido ou reordenado.
+
+<Warning>
+O `PUT` substitui o documento **inteiro**. Para mudar um parágrafo, faça `GET` primeiro, edite o texto que você recebeu e depois envie tudo com `PUT`. Não existe atualização parcial.
+</Warning>
+
+## Atualize um documento
+
+`POST .../documentation/regenerate` pede à plataforma que olhe a entidade de novo e reescreva só as seções de ficha técnica. As suas seções de texto ficam intactas.
+
+<Steps>
+  <Step title="Defina o método e a URL">
+    Defina o método como **POST** e cole:
+
+    ```text
+    {{baseUrl}}/integrations/agents/<flowId>/documentation/regenerate
+    ```
+  </Step>
+  <Step title="Adicione o header da API key">
+    | Key | Value |
+    |-----|-------|
+    | `api-key` | `{{apiKey}}` |
+  </Step>
+  <Step title="Deixe o corpo vazio">
+    Na aba **Body**, escolha **none**. Este endpoint não recebe entrada.
+  </Step>
+  <Step title="Envie">
+    Clique em **Send**. A resposta, na aba **Raw**, é o documento atualizado.
+  </Step>
+</Steps>
+
+Regenere quando você acabou de mudar a entidade e quer que o documento a acompanhe — você renomeou um space, adicionou membros a uma organização ou religou um agente e quer que as entradas e saídas dele sejam lidas de novo.
+
+<Info>
+Os documentos de agentes já se atualizam sozinhos depois de uma execução, então raramente você precisa chamar isto para um agente. Os outros quatro escopos ainda não têm gatilho automático — o regenerate é como os documentos deles são criados e mantidos atualizados.
+</Info>
+
+### O que é reescrito, por escopo
+
+<AccordionGroup>
+  <Accordion title="Agente">
+    **Reescritas:** Flow name · Flow ID · Space · Folder · Operational status · Last successful run · Last eval result · Trigger / entry point · Required inputs · Optional inputs · Expected outputs · Output destination · Connected systems / dependencies · Required secrets / credentials · Known failure modes · Missing configuration / user input needed. Também `Summary`, mas só quando o nó inicial do agente já tem um resumo salvo.
+
+    **Suas, nunca alteradas:** Purpose · Success criteria · Business rules / hard constraints · Things Super Chat should avoid changing without confirmation.
+  </Accordion>
+  <Accordion title="Pasta">
+    **Reescritas:** Folder name · Folder ID · Section · Owner scope · Parent folder · Agents in this folder.
+
+    **Suas:** Summary · Purpose · Shared inputs / conventions · Business rules / hard constraints · Things Super Chat should avoid changing without confirmation.
+  </Accordion>
+  <Accordion title="Space">
+    **Reescritas:** Space name · Space ID · Organization · Logging enabled · Disabled models · Members · Folders · Agents in this space.
+
+    **Suas:** Summary · Purpose · Business rules / hard constraints · Style, tone & format · Things Super Chat should avoid changing without confirmation.
+  </Accordion>
+  <Accordion title="Organização">
+    **Reescritas:** Organization name · Organization ID · Domain · Disabled models · Execution retention days · Spaces · Members.
+
+    **Suas:** Summary · What this organization does · Business rules / hard constraints · Style, tone & format · Compliance / data-handling notes · Things Super Chat should avoid changing without confirmation.
+  </Accordion>
+  <Accordion title="Você mesmo (me)">
+    **Reescritas:** User name · User ID · Email · Account type · Role · Organizations · Accessible spaces · Personal space contents · Connected integrations.
+
+    **Suas:** Summary · What this person uses the platform for · Working preferences · Recurring requests / patterns · Things Super Chat should avoid changing without confirmation.
+  </Accordion>
+</AccordionGroup>
+
+## Quem pode fazer o quê
+
+Ler exige acesso à própria entidade. Escrever — `PUT` e `regenerate` contam como escrita — às vezes exige mais.
+
+| Escopo | Você pode ler se… | Você pode escrever se… |
+| --- | --- | --- |
+| Agente | Você consegue ver o agente no FluxPrompt. | O mesmo da leitura. |
+| Pasta | Você é dono da pasta, ou consegue ver o space em que ela fica. | O mesmo da leitura. |
+| Space | Você é membro ativo da organização dona do space, ou é dono dessa organização. | Você é **admin** do space e membro ativo da organização dele, ou admin da organização dele. |
+| Organização | Você é membro ativo, ou o dono. | Você é **admin** da organização. |
+| Você mesmo (`me`) | Sempre — é o seu próprio documento. | Sempre. |
+
+<Warning>
+Uma API key **de space** nunca pode escrever a documentação da organização, mesmo que o dono dela seja admin da organização. Essa combinação retorna `403` com a mensagem *A space-scoped API key cannot change organization documentation*. Use uma chave de usuário para os documentos da organização.
+</Warning>
+
+## Erros
+
+| Status | Mensagem | O que aconteceu |
+| --- | --- | --- |
+| `400 Bad Request` | Falha de validação em `md` | O corpo do seu `PUT` não tinha `md`, ou `md` era uma string vazia. |
+| `400 Bad Request` | O `:id` não é um UUID válido | Verifique se o id não está cortado ou digitado errado. UUIDs têm este formato: `9f2b3c4a-1111-2222-3333-444455556666`. |
+| `400 Bad Request` | `Documentation generation already in progress` | Algo já está atualizando exatamente este documento — uma execução que acabou de terminar, ou uma nova tentativa sua. Espere alguns segundos e envie de novo. |
+| `401 Unauthorized` | — | O header `api-key` está ausente, escrito errado ou contém uma chave antiga. Copie-a de novo do seu perfil. |
+| `403 Forbidden` | `You do not have access to this documentation` | Você está autenticado, mas não consegue ver esta pasta, space ou organização. |
+| `403 Forbidden` | `Only an admin can change this documentation` | Você consegue ler o space ou a organização, mas não é admin dele. |
+| `403 Forbidden` | `A space-scoped API key cannot change organization documentation` | Troque para uma API key de usuário. |
+| `404 Not Found` | `This resource has no documentation yet` | A entidade existe e você consegue vê-la, mas nenhum documento foi criado. Chame o `regenerate` (ou o `PUT`) uma vez para criá-lo. |
+| `404 Not Found` | `Agent not found` | Só para agentes: o id não existe, ou você não tem acesso a ele. |
+
+Para a referência completa de erros de toda a Integrations API, veja [erros e dicas](/main-api/specific-features/pt-br/integrations-api/errors-and-tips).
+
+## Perguntas frequentes
+
+<AccordionGroup>
+  <Accordion title="Recebi um 404 no GET. A entidade sumiu?">
+    Não necessariamente. `This resource has no documentation yet` significa que a entidade está bem — só não há documento. Envie a chamada de `regenerate` uma vez e o `GET` passa a funcionar.
+  </Accordion>
+
+  <Accordion title="O regenerate vai apagar o que eu escrevi?">
+    Não. Ele só reescreve as seções de ficha técnica listadas acima. Todo o resto que você colocou no documento — incluindo títulos que a plataforma não reconhece — fica exatamente onde está.
+  </Accordion>
+
+  <Accordion title="Posso desligar a atualização automática pela API?">
+    Não. O interruptor de atualização automática existe só na interface do FluxPrompt, no mesmo painel em que você lê o documento. Ele não faz parte da API externa de propósito.
+  </Accordion>
+
+  <Accordion title="O campo documentation em GET /integrations/agents/:id é a mesma coisa?">
+    Sim — o conteúdo é idêntico. `GET /integrations/agents/:id` embute o documento do agente como uma string `documentation`, para você receber o JSON e o markdown em uma chamada. Ele vem `null` quando não existe documento, enquanto o endpoint dedicado retorna `404`.
+  </Accordion>
+
+  <Accordion title="Preciso manter os títulos das seções?">
+    Você não precisa enviá-los — os que faltarem são adicionados de volta para você. Mas não os renomeie. A plataforma identifica as próprias seções pelo texto do título (ignorando maiúsculas e espaços), então um título renomeado é tratado como uma seção que ela nunca viu, e o conteúdo dele é acrescentado uma segunda vez sob o nome original.
+  </Accordion>
+
+  <Accordion title="Posso usar outro nível de título além de ##?">
+    Sim. Qualquer nível de `#` a `######` é reconhecido, e a identificação ignora maiúsculas e espaços extras. Os títulos que a plataforma adiciona para você são sempre `##`.
+  </Accordion>
+
+  <Accordion title="Posso apagar um documento?">
+    Não pela API. Você pode enviar com `PUT` um documento mínimo para esvaziá-lo, mas os títulos obrigatórios continuam sendo acrescentados.
+  </Accordion>
+
+  <Accordion title="Posso usar um JWT em vez de uma API key?">
+    Sim — estes endpoints aceitam tanto `api-key: <key>` quanto `Authorization: Bearer <jwt>`. A API key é a opção mais simples para o Postman e para automações.
+  </Accordion>
+</AccordionGroup>
+
+## Próximo passo
+
+<CardGroup cols={2}>
+  <Card title="Obter um agente" icon="file-json" href="/main-api/specific-features/pt-br/integrations-api/get-agent">
+    O JSON do agente, com a `documentation` embutida.
+  </Card>
+  <Card title="Erros e dicas" icon="life-buoy" href="/main-api/specific-features/pt-br/integrations-api/errors-and-tips">
+    Todos os códigos de status, solução de problemas e perguntas frequentes.
+  </Card>
+  <Card title="Todos os endpoints externos" icon="list" href="/main-api/specific-features/pt-br/external-api-endpoints">
+    Tudo o mais que a sua API key alcança.
+  </Card>
+  <Card title="Como funciona por dentro" icon="wrench" href="/main-api/specific-features/companion-docs">
+    Arquitetura da documentação companheira, voltada para engenheiros.
+  </Card>
+</CardGroup>

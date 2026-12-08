@@ -1,0 +1,113 @@
+---
+title: "Integração com MCP"
+description: "Conecte um servidor Model Context Protocol por um endpoint HTTPS remoto, liste as ferramentas que ele expõe e chame uma delas pela única ação de push da conexão."
+---
+
+## Visão geral
+
+A integração com MCP salva uma conexão com um servidor **Model Context Protocol** e lista as ferramentas que esse servidor expõe. Ela é a metade de conexão e descoberta do suporte a MCP: você guarda o endereço do servidor e as credenciais dele uma vez, e o FluxPrompt valida o servidor e guarda em cache o catálogo de ferramentas.
+
+Isso é diferente do nó MCP Client, que é a outra forma de chamar uma ferramenta. A integração encontra e lista as ferramentas; o nó escolhe uma a partir de um prompt e a executa. Para o uso do nó, veja [a referência do nó MCP Client](/client/specific-features/mcp-node) e [o guia do usuário do nó MCP Client](/client/specific-features/pt-br/mcp-user-guide).
+
+| Recurso | Modo | Descrição |
+|---|---|---|
+| Listar ferramentas | Pull | Enumera as ferramentas que o servidor MCP conectado expõe |
+| Chamar ferramenta | Push | Chama uma ferramenta no servidor conectado com os argumentos que você passa. A única ação de push do provedor (`call_tool`). |
+
+<Note>
+Não há modo para escolher: `list_tools` pode ser acessado em qualquer modo pelo canal de opções dinâmicas, e o push tem exatamente uma ação, `call_tool`. Um push recebe um nome de ferramenta e argumentos **explícitos** — ele nunca os deduz de um prompt. Essa dedução é o que o [nó MCP Client](/client/specific-features/mcp-node) faz.
+</Note>
+
+<Warning>
+  **O transporte por pacote npm não é mais oferecido.** A UI só deixa você salvar uma conexão HTTPS
+  remota, e uma conexão `stdio_npx` é **recusada na execução** com um erro de configuração pedindo
+  que você a recrie com uma URL remota — o worker do Temporal nunca inicia um pacote para o servidor de
+  um cliente. As conexões desse tipo salvas antes, e os campos `stdio*` documentados abaixo, ainda existem
+  no formato de credencial armazenado e na API de conexão, mas não há caminho suportado que os execute.
+</Warning>
+
+## Como funciona por dentro
+
+A integração usa o modo de credenciais, não um redirecionamento OAuth. `getInstallUrl` retorna só uma URL de callback do frontend, e os caminhos de troca de código e de renovação de token lançam erro — não há concessão de token para concluir. Conectar valida o servidor diretamente com as credenciais que você informa.
+
+Há dois transportes:
+
+**`remote_http` (padrão)** — Exige um `serverUrl` que comece com `http://` ou `https://`, com um token de autenticação opcional. Na conexão, o FluxPrompt calcula uma impressão digital da credencial e chama o serviço de chamadas MCP `listToolsWithTarget({ transport: 'remote_http', serverUrl, authToken })` para validar o servidor e buscar a lista de ferramentas. A conexão criptografada guarda `{ transport, serverUrl, authToken, runtimeCache: { fingerprint, tools, resolvedAuthHeaders? } }`. O `providerAccountId` é o host do servidor, e os metadados registram `{ serverHost, mcpTransport: 'remote_http' }`.
+
+**`stdio_npx`** (legado, não executável) — Exige um nome de pacote npm (`stdioPackage`), com uma versão opcional. Os valores de ambiente que você informar são resolvidos a partir das credenciais de conexão, e o caminho de conexão lista as ferramentas uma vez via `npx` para validar o pacote. O `providerAccountId` é o nome do pacote sanitizado, e os metadados registram `{ mcpTransport: 'stdio_npx', packageName }`. **A execução recusa este transporte** — ele não foi portado para o worker de propósito, então o formato abaixo documenta o que fica armazenado, não um caminho que funciona.
+
+<Info>
+Para um servidor HTTPS remoto, o token é opcional. Se o servidor exige autenticação e nenhum token foi informado, a tentativa de conexão lança `McpOAuthRequiredError(serverUrl, host)`, sinalizando que é preciso um handshake OAuth antes de salvar a conexão.
+</Info>
+
+`pull()` só aceita o tipo de objeto `list_tools`; qualquer outro tipo lança erro. Ele busca as ferramentas de novo via `listToolsWithTarget`, respeitando o cache de execução de `remote_http` quando a impressão digital ainda corresponde, e retorna `{ tools }`. `push()` no adapter do back é inalcançável e lança `MCP pushes run in the Temporal worker. Reaching this means the mcp provider was routed away from the worker.` — todo nó `thirdPartyIntegration` roda no worker, então um push executa no próprio adapter de mcp do worker. `getOptions` não está implementado. As credenciais ficam criptografadas em `user_integrations.apiCredentialsEncrypted`.
+
+## Pré-requisitos e credenciais
+
+O que você precisa depende do transporte escolhido.
+
+- **HTTPS remoto (`remote_http`)** — a URL HTTPS completa do endpoint MCP, e um token só se o seu provedor tiver emitido um.
+- **Pacote npm (`stdio_npx`)** — legado. O nome exato do pacote, conforme a documentação do provedor, uma versão opcional e a autenticação opcional de que o pacote precisa. Não é oferecido na UI e é recusado na execução; use um servidor HTTPS remoto.
+
+O formulário de conexão expõe estes campos. Todos os campos, exceto `transport`, são condicionais e só aparecem quando `transport` corresponde ao valor de `dependsOn` deles.
+
+| Campo | Tipo | Obrigatório | dependsOn | Descrição |
+|---|---|---|---|---|
+| transport | Seleção | Sim | — | Como conectar. Padrão `remote_http`. Opções: **Web address (HTTPS) — remote MCP** (`remote_http`) e **Npm package — runs like a desktop MCP app, on our servers** (`stdio_npx`). |
+| serverUrl | Texto | Sim | `transport = remote_http` | Endereço web do servidor MCP. Placeholder `https://example.com/mcp`. Cole a URL HTTPS completa do seu provedor. Não exige programação. |
+| authToken | Área de texto | Não | `transport = remote_http` | Token secreto, só se o seu provedor tiver fornecido um. Aceita um token puro (enviado como `Authorization: Bearer <token>`), um header completo ou um JSON como `{"scheme":"Bearer","token":"..."}` ou `{"headers":{"x-api-key":"..."}}`. |
+| stdioPackage | Texto | Sim | `transport = stdio_npx` | Nome do pacote MCP. Placeholder `@modelcontextprotocol/server-github`. Copie o nome exato do pacote da documentação do servidor MCP (costuma começar com `@modelcontextprotocol/`). |
+| stdioPackageVersion | Texto | Não | `transport = stdio_npx` | Versão do pacote. Só preencha se o seu provedor mandar fixar uma versão específica. |
+| stdioSecrets | Área de texto | Não | `transport = stdio_npx` | Autenticação do pacote. Opcional. O que você colar é convertido nas configurações certas para o pacote acima. |
+
+<Warning>
+Um servidor remoto que exige autenticação, mas não recebe token, dispara um handshake OAuth na conexão em vez de salvar. Conclua o handshake quando for solicitado, ou cole o token do provedor em **authToken**.
+</Warning>
+
+## Conectando no FluxPrompt
+
+<Steps>
+<Step title="Adicione o nó e conecte">
+Abra o seletor de nós no seu flow, adicione o nó MCP e escolha **MCP** como integração. O card de conexão aparece. Selecione **Connect**.
+</Step>
+<Step title="Escolha o transporte">
+Defina **How to connect** como **Web address (HTTPS)** para um endpoint remoto, ou **Npm package** para um pacote executado no servidor. Os demais campos mudam conforme a sua escolha.
+</Step>
+<Step title="Preencha os campos">
+Para um endpoint remoto, cole o **serverUrl** HTTPS completo e, se o seu provedor tiver fornecido um, o **authToken**. Para um pacote npm, informe o nome exato em **stdioPackage**, uma versão opcional e a autenticação necessária. Salve a conexão. O FluxPrompt valida o servidor e guarda em cache a lista de ferramentas.
+</Step>
+</Steps>
+
+<Tip>
+Se a conexão falhar com um prompt de OAuth em um servidor HTTPS remoto, o servidor exige autenticação. Conclua o handshake OAuth quando for solicitado, ou informe um token em **authToken** e tente de novo.
+</Tip>
+
+## Referência de pull
+
+O pull lê do servidor MCP conectado. Há um tipo de objeto.
+
+### Listar ferramentas
+
+Enumera as ferramentas que o servidor MCP conectado expõe. Este tipo de objeto não tem campos — ele retorna o catálogo de ferramentas do servidor. Para `remote_http`, o cache de execução é reaproveitado quando a impressão digital da credencial ainda corresponde; caso contrário, as ferramentas são buscadas de novo no servidor.
+
+## Solução de problemas
+
+<Accordion title="O servidor remoto pede que eu me autentique">
+O servidor exige um token. Cole o token do provedor em **authToken** (um token puro é enviado como `Authorization: Bearer <token>`), ou conclua o handshake OAuth quando o FluxPrompt pedir na conexão. Um servidor HTTPS remoto sem token que exige autenticação dispara o handshake automaticamente.
+</Accordion>
+
+<Accordion title="Nenhuma ferramenta é listada">
+Confirme que a URL do servidor ou o token estão corretos e que o servidor realmente expõe ferramentas. Para um endpoint remoto, verifique se a URL é o endpoint MCP HTTPS completo e se o token é válido. Execute **List tools** de novo depois de corrigir a conexão para atualizar o catálogo.
+</Accordion>
+
+<Accordion title="A URL é rejeitada ou não retorna nada">
+O **serverUrl** precisa ser o endpoint MCP completo e começar com `http://` ou `https://` (costuma terminar em `/mcp`). A URL de uma página inicial ou um caminho que não é o endpoint MCP não passa na validação.
+</Accordion>
+
+<Accordion title="O pacote npm não é encontrado">
+Copie o nome exato do pacote da documentação do provedor para **stdioPackage**. Os nomes diferenciam maiúsculas de minúsculas e costumam começar com `@modelcontextprotocol/`. Se o provedor mandar fixar uma versão, preencha **stdioPackageVersion**.
+</Accordion>
+
+<Accordion title="Como eu chamo uma ferramenta de fato?">
+De duas formas. Use a ação de push **Call tool** desta conexão, informando a ferramenta e os argumentos explicitamente. Ou adicione um nó **MCP Client**, selecione esta conexão, carregue as ferramentas e deixe um prompt escolher a ferramenta e preencher os argumentos. Veja [a referência do nó MCP Client](/client/specific-features/mcp-node) e [o guia do usuário do nó MCP Client](/client/specific-features/pt-br/mcp-user-guide).
+</Accordion>

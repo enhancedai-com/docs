@@ -1,0 +1,121 @@
+---
+title: "Logs de completions"
+description: "A página de admin para inspecionar os logs por requisição da Completions API — filtros, paginação por cursor, a referência das colunas (incluindo tokens flux vs tokens do provedor, custo, latência e status) e a exportação em CSV."
+---
+
+Completion logs é uma página de admin que lista cada requisição da Completions API como uma linha individual. Cada linha registra quem fez a requisição, qual modelo e qual provedor a executaram, como ela terminou, quantos tokens consumiu, quanto custou e quanto tempo levou. Você filtra a lista por data, status, provedor, modelo e usuário, percorre os resultados com um cursor e exporta o conjunto filtrado como CSV.
+
+Os dados vêm da tabela `completion_log`, que guarda uma linha por requisição à Completions API.
+
+<Info>
+Esta página é voltada para admins. Um admin da empresa vê os logs dos membros da empresa e pode filtrar por qualquer um deles, exceto contas da equipe da plataforma e de suporte, cujas requisições ficam ocultas. Quem não é admin vê só as próprias requisições, e o filtro de usuário fica oculto.
+</Info>
+
+## O que a página mostra
+
+A tabela de logs usa `GET /completions/logs`. O endpoint resolve a empresa e o papel do chamador a partir da sessão e, em seguida, restringe os resultados:
+
+- **Admin da empresa** — vê os logs dos membros da empresa selecionada e pode filtrar por um membro da empresa no dropdown de usuário. As linhas de contas da equipe da plataforma e de suporte ficam ocultas. Veja [Contas da equipe da plataforma e de suporte](#contas-da-equipe-da-plataforma-e-de-suporte).
+- **Quem não é admin** — vê só os próprios logs. O filtro de usuário não aparece.
+
+A página carrega os últimos 7 dias por padrão e mostra 25 linhas por página. Um intervalo de datas pode cobrir no máximo 31 dias. Um intervalo maior devolve `400 range_too_wide`.
+
+### Contas da equipe da plataforma e de suporte
+
+Quando um admin da empresa vê os logs, as requisições feitas por contas da equipe da plataforma e de suporte que são membros da empresa ficam de fora. As linhas delas não aparecem na tabela nem na exportação em CSV, mesmo quando você filtra por usuário.
+
+Quem não é admin não é afetado, porque vê só as próprias requisições.
+
+## Filtros
+
+Os filtros são aplicados no servidor e correspondem diretamente aos parâmetros de query de `GET /completions/logs`.
+
+| Filtro | Parâmetro de query | Observações |
+| --- | --- | --- |
+| From / To | `from`, `to` | Intervalo de datas ISO. O padrão são os últimos 7 dias. |
+| Status | `status` | `ok` (HTTP 200) ou `error` (HTTP 400 ou mais). Vazio significa todos. |
+| Provider | `provider` | Um de `anthropic`, `openai`, `gemini`, `groq`, `perplexity`, `xai`, `moonshot`, `mistral`, `typesafe`, `cloudflare`. |
+| User | `userId` | Só para admins. Filtra por um único membro da empresa pelo ID de usuário (um UUID). |
+| Model | `model` | Correspondência exata com o id do modelo (por exemplo, `claude-sonnet-4-6`). |
+
+Mudar qualquer filtro e atualizar executa a consulta de novo a partir da primeira página. Os filtros só são enviados quando estão definidos, então um filtro vazio fica fora da requisição.
+
+## Paginação por cursor
+
+A lista usa paginação baseada em cursor em vez de números de página. Cada resposta traz um `nextCursor`:
+
+- Um `nextCursor` não nulo significa que existem mais linhas. A página mostra um botão **Load more** que busca o próximo lote com `cursor` definido com esse valor e acrescenta as linhas à tabela.
+- Um `nextCursor` nulo significa que você chegou ao fim do conjunto de resultados.
+
+Como os resultados são acrescentados, carregar mais não reinicia as linhas que já estão na tela. O rodapé da página mostra quantas linhas estão carregadas no momento. O parâmetro `limit` controla o tamanho do lote (padrão 25, máximo 100).
+
+<Note>
+A paginação por cursor mantém os resultados estáveis enquanto você avança, mesmo com novos logs sendo gravados. Sempre passe o `nextCursor` da resposta anterior — não monte cursores à mão.
+</Note>
+
+## Colunas
+
+Cada linha corresponde a um registro de `completion_log`. A tabela exibe os campos mais importantes para inspecionar o uso.
+
+| Coluna | Campo de origem | Significado |
+| --- | --- | --- |
+| Timestamp | `createdAt` | Quando a requisição foi registrada. |
+| User | `userId` (`userName` quando disponível) | Quem fez a requisição. A célula copia o ID de usuário bruto para a área de transferência. |
+| Model | `model` | O id do modelo que executou. |
+| Provider | `provider` | O provedor para o qual o modelo foi resolvido. |
+| Status | `status`, `errorCode` | Status HTTP, em verde para 2xx e em vermelho para 4xx/5xx. Quando há um `errorCode`, ele aparece no lugar do status numérico. |
+| Flux in | `fluxInputTokens` | Tokens de entrada cobrados em flux (a unidade de cobrança do FluxPrompt). |
+| Flux out | `fluxOutputTokens` | Tokens de saída cobrados em flux. |
+| Cost | `cost` | Custo monetário da requisição. Zero aparece como `—`. |
+| Latency | `latencyMs` | Latência de ponta a ponta da requisição, em milissegundos. |
+| Mode | `stream` | `Stream` para requisições com streaming, `Sync` para requisições sem streaming. |
+
+### Tokens flux vs tokens do provedor
+
+Cada log guarda duas medidas de tokens distintas:
+
+- **Tokens do provedor** (`inputTokens`, `outputTokens`) — as contagens brutas de tokens informadas pelo provedor do modelo. São números inteiros.
+- **Tokens flux** (`fluxInputTokens`, `fluxOutputTokens`) — os tokens de entrada e de saída convertidos em flux, a unidade de cobrança do FluxPrompt. São números decimais e correspondem ao que a conta de fato paga.
+
+A tabela mostra as colunas de flux porque elas refletem o que foi cobrado. Os dois pares entram na exportação em CSV, para que você possa conciliar o uso bruto do provedor com o valor cobrado.
+
+### Tokens de cache
+
+Quando uma requisição usa [cache de prompt](/main-api/specific-features/pt-br/completions-api/chat-completions#cache-de-prompt), o log também guarda `cacheReadTokens` (tokens de entrada lidos do cache) e `cacheWriteTokens` (tokens de entrada escritos no cache). Os dois são contagens de tokens do provedor, e os dois são `0` quando nenhum cache foi usado. A resposta de `GET /completions/logs` os devolve em cada linha, mas a tabela e a exportação em CSV não os mostram.
+
+### Status e códigos de erro
+
+`status` é o código de status HTTP da requisição. Uma requisição que falhou carrega um `errorCode` (por exemplo, o código por trás de uma rejeição `402` por créditos insuficientes). A tabela mostra o `errorCode` quando ele existe, o que torna as requisições com falha mais fáceis de identificar do que um número de status sozinho.
+
+Uma requisição com falha é registrada com zero tokens e custo zero, e o seu `provider` fica vazio.
+
+### Correlation ID
+
+Todo log carrega um `correlationId` que liga a linha a uma requisição específica entre sistemas. Ele não aparece como coluna da tabela, mas entra na exportação em CSV, o que o torna o campo-chave para rastrear uma única requisição de ponta a ponta.
+
+## Exportação em CSV
+
+O botão **Export CSV** chama `GET /completions/logs/export` com os filtros atuais (intervalo de datas, status, provedor, modelo, usuário). A exportação traz as 100 linhas mais recentes que correspondem aos filtros. Para exportar mais, estreite o intervalo de datas e exporte de novo.
+
+O endpoint responde com `text/csv` e um header `Content-Disposition: attachment; filename="completion-logs.csv"`, e o navegador baixa `completion-logs.csv` diretamente.
+
+```http
+GET /completions/logs/export?from=2026-06-01&to=2026-06-29&status=error&provider=anthropic
+```
+
+O CSV tem estas colunas: `id`, `createdAt`, `userId`, `model`, `provider`, `stream`, `status`, `errorCode`, `inputTokens`, `outputTokens`, `fluxInputTokens`, `fluxOutputTokens`, `cost`, `latencyMs` e `correlationId`. Ele inclui as contagens de tokens do provedor e o `correlationId` que a tabela omite. Ele não inclui o nome do usuário nem as contagens de tokens de cache.
+
+<Tip>
+Para auditar falhas em toda a empresa, defina o filtro de status como **Error**, escolha um intervalo de datas e exporte. O CSV traz o `errorCode` e o `correlationId` das requisições com falha mais recentes em um só arquivo. Use um intervalo de datas estreito para que o limite de 100 linhas não corte as falhas de que você precisa.
+</Tip>
+
+## Próximos passos
+
+<CardGroup cols={2}>
+  <Card title="Visão geral da Completions API" icon="compass" href="/main-api/specific-features/pt-br/completions-api/overview">
+    O que é o endpoint, os provedores que ele suporta e como funciona a autenticação.
+  </Card>
+  <Card title="Como funciona" icon="route" href="/main-api/specific-features/pt-br/completions-api/how-it-works">
+    Como uma requisição percorre o FluxPrompt e como funciona a cobrança de tokens.
+  </Card>
+</CardGroup>

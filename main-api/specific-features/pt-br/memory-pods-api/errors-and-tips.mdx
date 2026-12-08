@@ -1,0 +1,150 @@
+---
+title: "Erros e dicas"
+description: "Modos de falha comuns, o envelope de resposta e padrões de integração que poupam depuração mais tarde."
+---
+
+Esta página reúne o que você precisa saber para operar a Memory Pods API com confiabilidade — como são os formatos de erro, as armadilhas de escopo mais comuns e os padrões que evitam os tickets de suporte mais frequentes.
+
+## Envelope de resposta
+
+Todos os endpoints devolvem o mesmo formato de envelope, tanto no sucesso quanto na falha. Sucesso:
+
+```json
+{
+  "success": true,
+  "data": {
+    "message": "Memory pod created",
+    "pods": { /* NamespaceResponseDto or array or null */ }
+  }
+}
+```
+
+Falha:
+
+```json
+{
+  "success": false,
+  "error": "error",
+  "data": {
+    "message": "Namespace not found"
+  }
+}
+```
+
+O código de status HTTP corresponde à classe do erro. Olhe os dois — o status diz a categoria, e o `data.message` diz a causa.
+
+## Erros comuns
+
+### 400 — Requisição inválida
+
+O endpoint recebeu uma requisição sobre a qual não consegue agir. Causas comuns:
+
+- Um campo obrigatório está ausente (`name` ao criar, `fileNames` ao apagar etc.).
+- Um parâmetro UUID está malformado.
+- Um pod referenciado por id não está visível no escopo da api-key.
+- O `embeddingModelName` não é um dos valores permitidos ao criar.
+- O `oldFileName` não corresponde a nenhum arquivo atual ao substituir.
+
+A página de cada endpoint lista os casos de 400 específicos que ele pode gerar.
+
+### 401 — Não autorizado
+
+Header `api-key` ausente ou inválido. Três deslizes comuns:
+
+- O nome do header é literalmente `api-key`. Não `x-api-key`. Não `Authorization`.
+- Sem prefixo — não envie `Bearer ...` nem `ApiKey ...`. Só o valor.
+- A chave foi revogada ou trocada do lado do FluxPrompt. Gere uma nova na interface.
+
+### 404
+
+Hoje a Memory Pods API não usa 404 para pods inexistentes — em vez disso, quem chama recebe um `400` com `"Namespace not found"` (ou parecido) para ids de pod desconhecidos. Trate um `400 Namespace not found` como você trataria um 404.
+
+## Tipos de API key
+
+Há dois tipos de api-key, com comportamentos diferentes. Escolha de propósito.
+
+### API keys de usuário
+
+- Geradas para um usuário específico.
+- As requisições rodam **como esse usuário**.
+- Pods criados (sem `body.spaceId`) caem na área pessoal do usuário ou no escopo `companyUser`.
+- O `apiKeySpaceId` **não** é anexado.
+
+### API keys de space
+
+- Geradas para um space de uma organização.
+- As requisições são autenticadas como o **dono da organização** desse space.
+- O `apiKeySpaceId` é anexado automaticamente ao contexto da requisição.
+- Pods criados (sem `body.spaceId`) herdam o `apiKeySpaceId` e caem nesse space.
+
+<Warning>
+  **Não misture tipos de chave no mesmo pod via programação.** Um pod criado com uma chave de usuário fica no escopo pessoal do usuário; uma chave de space de outro escopo não o enxerga. Se você precisa das duas superfícies, busque o `id` do pod uma vez e passe-o explicitamente.
+</Warning>
+
+## Armadilhas de escopo
+
+A regra de resolução de escopo é a mesma em todos os endpoints:
+
+```
+1. body.spaceId   (explicit override; must be visible to the api-key)
+2. apiKeySpaceId  (from a space-level api-key)
+3. caller's personal / companyUser scope
+```
+
+Sintomas de escopo divergente:
+
+| Sintoma | Causa provável |
+| --- | --- |
+| Criou um pod, e depois o `GET` não devolve nada | Usou tipos diferentes de api-key nas duas chamadas. |
+| O `GET` devolve o pod, mas o `add-document` diz "Namespace not found" | O pod está tecnicamente no escopo para listagem, mas o pipeline de ingestão de arquivos resolveu outro space. Garanta que o `body.spaceId` corresponde ao space real do pod. |
+| O mesmo nome de pod está "already taken", mas você não o enxerga | Outra pessoa (outro usuário da mesma organização, ou um space a que você não tem acesso) é dona desse nome. Use um nome único com um diferenciador, como um id externo. |
+
+## Pegadinhas do modelo de embedding
+
+O `embeddingModelName` do pod é **definido na criação**. Use o modelo certo desde o início:
+
+- `text-embedding-3-small` (1536 dimensões) — padrão, custo menor, bom para a maioria das bases de conhecimento.
+- `voyage-3-large` (4096 dimensões) — qualidade de recuperação maior em textos técnicos ou especializados.
+
+Para trocar de modelo, crie um novo pod e ingira todos os arquivos de novo. Não existe `PATCH /memory-pods` para trocar o modelo no lugar.
+
+## Padrões de integração
+
+### Relacione os pods aos registros externos
+
+Use o `metadata` na criação para guardar a chave estrangeira que liga o pod ao seu lado:
+
+```json
+{
+  "name": "Case 12345 — Patient X",
+  "metadata": { "caseId": "12345", "patientId": "X" }
+}
+```
+
+Você pode pesquisar pelo nome para achar um pod e depois conferir se o `metadata.caseId` corresponde — ou guardar o `id` devolvido do seu lado e buscá-lo diretamente.
+
+### Consulte periodicamente até a ingestão terminar
+
+`POST add-document` e `PUT replace-document` colocam os arquivos na fila de processamento. O `status` do arquivo avança `Enqueued` → `Processing` → `Finished` (ou `Error`). Em fluxos que consultam o pod logo em seguida, chame `GET /memory-pods/get` periodicamente até todos os arquivos chegarem a `Finished`. Um intervalo razoável é de 2 a 5 segundos, com limite de 5 minutos.
+
+### Envios idempotentes
+
+Se o seu cliente refaz a chamada em erros transitórios, elimine duplicatas do seu lado primeiro. Hoje a API não rejeita nomes de arquivo duplicados — enviar o mesmo nome duas vezes cria duas linhas em `namespace_file`. Sempre confira a lista `files` atual do pod antes de reenviar o mesmo conteúdo.
+
+### Um pod por tenant
+
+Em aplicações multi-tenant, a topologia mais limpa é um space por tenant + uma chave de space por space + um pod por tenant. Com essa configuração:
+
+- Você nunca precisa enviar `body.spaceId` (ele é herdado).
+- Uma api-key vazada expõe só aquele tenant.
+- Os mesmos caminhos de código funcionam para todos os tenants.
+
+## Quando escalar
+
+Se você continuar travado depois de checar o que está acima:
+
+1. Confirme com `GET /memory-pods/get` (sem parâmetros) que a api-key enxerga o pod.
+2. Compare o tipo da api-key (usuário ou space) com o lugar onde o pod foi criado originalmente.
+3. Se o modelo de embedding parecer errado (recuperação ruim, dimensões diferentes do esperado), confirme-o na resposta do `GET` — você não consegue mudá-lo, só criar um novo pod.
+
+Para todo o resto, fale com o suporte do FluxPrompt informando o prefixo da api-key (só os 6 primeiros caracteres — nunca compartilhe a chave inteira), o `id` do pod e o corpo da requisição que está falhando.

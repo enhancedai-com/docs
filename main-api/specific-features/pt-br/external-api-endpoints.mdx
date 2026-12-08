@@ -19,7 +19,7 @@ Os caminhos são exatos. Não há prefixo global de rota nem segmento de versão
 A chave vai em um header chamado exatamente `api-key` — sem esquema `Bearer`, sem prefixo `x-`.
 
 <Info>
-Uma chave **de space** resolve para o usuário dono do space, com o space anexado, então os endpoints de listagem se restringem automaticamente a esse space. Uma chave **de usuário** vê tudo o que esse usuário pode ver. Veja a [visão geral da Integrations API](/main-api/specific-features/integrations-api/overview) para saber onde encontrar cada uma.
+Uma chave **de space** resolve para o usuário dono do space, com o space anexado, então os endpoints de listagem se restringem automaticamente a esse space. Uma chave **de usuário** vê tudo o que esse usuário pode ver. Veja a [visão geral da Integrations API](/main-api/specific-features/pt-br/integrations-api/overview) para saber onde encontrar cada uma.
 </Info>
 
 ## Regra de acesso a agentes
@@ -36,15 +36,15 @@ Com uma API key, a regra se aplica ao usuário da chave: uma chave de usuário a
 
 ## Integrations API — agentes e pastas
 
-Caminho base `/integrations`. Documentada passo a passo, para quem não programa, no [guia da Integrations API](/main-api/specific-features/integrations-api/overview).
+Caminho base `/integrations`. Documentada passo a passo, para quem não programa, no [guia da Integrations API](/main-api/specific-features/pt-br/integrations-api/overview).
 
 | Método | Caminho | Propósito | Autenticação | Docs |
 | --- | --- | --- | --- | --- |
-| `GET` | `/integrations/folders` | Lista todas as pastas em que o chamador pode escrever, pessoais e de spaces. Filtre com `?name=`. | api-key or JWT | [Listar pastas](/main-api/specific-features/integrations-api/list-folders) |
-| `GET` | `/integrations/agents` | Lista os agentes acessíveis com as URLs prontas de API, webhook e chatbot. Filtre com `?name=` (`?search=` é um alias obsoleto). | api-key or JWT | [Listar agentes](/main-api/specific-features/integrations-api/list-agents) |
-| `POST` | `/integrations/agents` | Cria um agente ou chat flow; aponta para uma pasta por `folderId`, ou encontra-ou-cria uma por `folderName`. | api-key or JWT | [Criar um agente](/main-api/specific-features/integrations-api/create-agent) |
-| `GET` | `/integrations/agents/:id` | Retorna o JSON completo do agente — `nodes`, `edges` e o markdown de `documentation`. | api-key or JWT | [Obter um agente](/main-api/specific-features/integrations-api/get-agent) |
-| `PATCH` | `/integrations/agents/:id` | Renomeia um agente e/ou substitui todo o conteúdo de nodes+edges. | api-key or JWT | [Atualizar um agente](/main-api/specific-features/integrations-api/update-agent) |
+| `GET` | `/integrations/folders` | Lista todas as pastas em que o chamador pode escrever, pessoais e de spaces. Filtre com `?name=`. | api-key or JWT | [Listar pastas](/main-api/specific-features/pt-br/integrations-api/list-folders) |
+| `GET` | `/integrations/agents` | Lista os agentes acessíveis com as URLs prontas de API, webhook e chatbot. Filtre com `?name=` (`?search=` é um alias obsoleto). | api-key or JWT | [Listar agentes](/main-api/specific-features/pt-br/integrations-api/list-agents) |
+| `POST` | `/integrations/agents` | Cria um agente ou chat flow; aponta para uma pasta por `folderId`, ou encontra-ou-cria uma por `folderName`. | api-key or JWT | [Criar um agente](/main-api/specific-features/pt-br/integrations-api/create-agent) |
+| `GET` | `/integrations/agents/:id` | Retorna o JSON completo do agente — `nodes`, `edges` e o markdown de `documentation`. | api-key or JWT | [Obter um agente](/main-api/specific-features/pt-br/integrations-api/get-agent) |
+| `PATCH` | `/integrations/agents/:id` | Renomeia um agente e/ou substitui todo o conteúdo de nodes+edges. | api-key or JWT | [Atualizar um agente](/main-api/specific-features/pt-br/integrations-api/update-agent) |
 | `GET` | `/integrations/:provider/connection-test` | Valida que uma chave funciona para um provedor. Usado pelo Zapier e ferramentas parecidas para confirmar uma conexão. | api-key | — |
 
 <Warning>
@@ -53,7 +53,7 @@ Caminho base `/integrations`. Documentada passo a passo, para quem não programa
 
 ## Documentação companheira
 
-Quinze endpoints, cinco escopos de dono × três verbos. As respostas são **`text/markdown` puro**, não JSON. Os passo a passo completos estão em [endpoints de documentação companheira](/main-api/specific-features/integrations-api/companion-docs); a arquitetura está em [documentação companheira (entity docs)](/main-api/specific-features/companion-docs).
+Quinze endpoints, cinco escopos de dono × três verbos. As respostas são **`text/markdown` puro**, não JSON. Os passo a passo completos estão em [endpoints de documentação companheira](/main-api/specific-features/pt-br/integrations-api/companion-docs); a arquitetura está em [documentação companheira (entity docs)](/main-api/specific-features/companion-docs).
 
 | Método | Caminho | Propósito | Autenticação |
 | --- | --- | --- | --- |
@@ -75,26 +75,26 @@ Quinze endpoints, cinco escopos de dono × três verbos. As respostas são **`te
 
 ## Completions API
 
-Superfície compatível com a OpenAI sobre todos os provedores suportados. Documentada no [guia da Completions API](/main-api/specific-features/completions-api/overview).
+Superfície compatível com a OpenAI sobre todos os provedores suportados. Documentada no [guia da Completions API](/main-api/specific-features/pt-br/completions-api/overview).
 
 | Método | Caminho | Propósito | Autenticação | Docs |
 | --- | --- | --- | --- | --- |
-| `POST` | `/v1/chat/completions` | Executa um chat completion em qualquer modelo disponível. Retorna JSON, ou um stream SSE quando `stream: true`. | api-key | [Chat completions](/main-api/specific-features/completions-api/chat-completions) |
-| `GET` | `/v1/models` | Lista os modelos que a chave pode usar. | api-key | [Listar modelos](/main-api/specific-features/completions-api/list-models) |
-| `POST` | `/v1/messages` | Executa um completion no formato Messages da Anthropic. Retorna JSON, ou um stream SSE quando `stream: true`. | api-key, x-api-key ou Bearer | [Messages](/main-api/specific-features/completions-api/messages) |
-| `POST` | `/v1/messages/count_tokens` | Conta os tokens de entrada de uma requisição Messages. | api-key, x-api-key ou Bearer | [Messages](/main-api/specific-features/completions-api/messages) |
+| `POST` | `/v1/chat/completions` | Executa um chat completion em qualquer modelo disponível. Retorna JSON, ou um stream SSE quando `stream: true`. | api-key | [Chat completions](/main-api/specific-features/pt-br/completions-api/chat-completions) |
+| `GET` | `/v1/models` | Lista os modelos que a chave pode usar. | api-key | [Listar modelos](/main-api/specific-features/pt-br/completions-api/list-models) |
+| `POST` | `/v1/messages` | Executa um completion no formato Messages da Anthropic. Retorna JSON, ou um stream SSE quando `stream: true`. | api-key, x-api-key ou Bearer | [Messages](/main-api/specific-features/pt-br/completions-api/messages) |
+| `POST` | `/v1/messages/count_tokens` | Conta os tokens de entrada de uma requisição Messages. | api-key, x-api-key ou Bearer | [Messages](/main-api/specific-features/pt-br/completions-api/messages) |
 
 ## Memory Pods
 
-Os cinco ficam no controller `/flux`. Documentados no [guia da Memory Pods API](/main-api/specific-features/memory-pods-api/overview); detalhes internos em [arquitetura de memory pods](/main-api/specific-features/memory-pods-architecture).
+Os cinco ficam no controller `/flux`. Documentados no [guia da Memory Pods API](/main-api/specific-features/pt-br/memory-pods-api/overview); detalhes internos em [arquitetura de memory pods](/main-api/specific-features/memory-pods-architecture).
 
 | Método | Caminho | Propósito | Autenticação | Docs |
 | --- | --- | --- | --- | --- |
-| `POST` | `/flux/memory-pods` | Cria um pod. Uma chave de space o cria nesse space. | api-key | [Criar um pod](/main-api/specific-features/memory-pods-api/create-pod) |
-| `GET` | `/flux/memory-pods/get` | Lista os pods do chamador. Filtre com `?id=` ou `?podName=` (substring, sem diferenciar maiúsculas). | api-key | [Listar pods](/main-api/specific-features/memory-pods-api/list-pods) |
-| `POST` | `/flux/memory-pods/:podId/add-document` | Adiciona documentos a um pod, como uploads multipart ou URLs. | api-key | [Adicionar um documento](/main-api/specific-features/memory-pods-api/add-document) |
-| `DELETE` | `/flux/memory-pods/:podId/delete-document` | Apaga arquivos nomeados de um pod. | api-key | [Apagar um documento](/main-api/specific-features/memory-pods-api/delete-document) |
-| `PUT` | `/flux/memory-pods/:podId/replace-document` | Substitui um arquivo de um pod por uma nova URL, sem mexer no resto do pod. | api-key | [Substituir um documento](/main-api/specific-features/memory-pods-api/replace-document) |
+| `POST` | `/flux/memory-pods` | Cria um pod. Uma chave de space o cria nesse space. | api-key | [Criar um pod](/main-api/specific-features/pt-br/memory-pods-api/create-pod) |
+| `GET` | `/flux/memory-pods/get` | Lista os pods do chamador. Filtre com `?id=` ou `?podName=` (substring, sem diferenciar maiúsculas). | api-key | [Listar pods](/main-api/specific-features/pt-br/memory-pods-api/list-pods) |
+| `POST` | `/flux/memory-pods/:podId/add-document` | Adiciona documentos a um pod, como uploads multipart ou URLs. | api-key | [Adicionar um documento](/main-api/specific-features/pt-br/memory-pods-api/add-document) |
+| `DELETE` | `/flux/memory-pods/:podId/delete-document` | Apaga arquivos nomeados de um pod. | api-key | [Apagar um documento](/main-api/specific-features/pt-br/memory-pods-api/delete-document) |
+| `PUT` | `/flux/memory-pods/:podId/replace-document` | Substitui um arquivo de um pod por uma nova URL, sem mexer no resto do pod. | api-key | [Substituir um documento](/main-api/specific-features/pt-br/memory-pods-api/replace-document) |
 
 ## Execução de flows
 
@@ -214,7 +214,7 @@ Substituído pelos endpoints de agente da Integrations API. Integrações novas 
 | `POST` | `/open-ai/get-completion` | Completion legado de um único provedor. Retorna `message`, `usedTokens` e `cost`. | api-key |
 
 <Note>
-`/open-ai/get-completion` é anterior ao roteador unificado e se limita a um provedor. Use [`POST /v1/chat/completions`](/main-api/specific-features/completions-api/chat-completions) — ele cobre todos os provedores com um único formato de requisição.
+`/open-ai/get-completion` é anterior ao roteador unificado e se limita a um provedor. Use [`POST /v1/chat/completions`](/main-api/specific-features/pt-br/completions-api/chat-completions) — ele cobre todos os provedores com um único formato de requisição.
 </Note>
 
 ## Apenas internos
@@ -243,10 +243,10 @@ Endpoints protegidos apenas por `JwtAuthGuard` — a maior parte da plataforma, 
 ## Relacionados
 
 <Columns cols={2}>
-  <Card title="Visão geral da Integrations API" icon="book-open" href="/main-api/specific-features/integrations-api/overview">
+  <Card title="Visão geral da Integrations API" icon="book-open" href="/main-api/specific-features/pt-br/integrations-api/overview">
     Encontre a sua API key e configure o Postman uma vez.
   </Card>
-  <Card title="Erros e dicas" icon="life-buoy" href="/main-api/specific-features/integrations-api/errors-and-tips">
+  <Card title="Erros e dicas" icon="life-buoy" href="/main-api/specific-features/pt-br/integrations-api/errors-and-tips">
     O que cada código de status significa e como corrigir.
   </Card>
 </Columns>

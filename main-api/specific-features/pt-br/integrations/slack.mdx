@@ -1,0 +1,253 @@
+---
+title: "Integração com o Slack"
+description: "Leia canais, mensagens, usuários e arquivos do Slack, e poste mensagens, reações e uploads de volta no Slack a partir dos seus flows."
+---
+
+## Visão geral
+
+A integração com o Slack permite ler e escrever em um workspace do Slack conectado, de dentro de um flow. O modo pull obtém canais, histórico de mensagens, usuários e arquivos. O modo push posta mensagens, agenda mensagens, adiciona reações, edita ou apaga mensagens, define tópicos de canal e envia arquivos.
+
+| Recurso | Modo | Descrição |
+|---|---|---|
+| Histórico do canal (Messages) | Pull | Busca as mensagens recentes de um canal |
+| Canais | Pull | Lista canais públicos e privados |
+| Usuários | Pull | Lista os membros do workspace |
+| Arquivos | Pull | Lista arquivos, com filtro opcional por canal |
+| Postar mensagem | Push | Envia uma mensagem para um canal ou thread |
+| Agendar mensagem | Push | Deixa uma mensagem na fila para um horário futuro |
+| Adicionar reação | Push | Reage a uma mensagem com um emoji |
+| Atualizar mensagem | Push | Edita o texto de uma mensagem existente |
+| Apagar mensagem | Push | Remove uma mensagem |
+| Definir tópico | Push | Define o tópico de um canal |
+| Enviar arquivo | Push | Envia um arquivo para um canal |
+
+## Como funciona por dentro
+
+O Slack usa OAuth2 de verdade. Ao conectar, o FluxPrompt monta uma URL de autorização em `https://slack.com/oauth/v2/authorize` com o `client_id` da plataforma (`SLACK_CLIENT_ID` no servidor), uma redirect URI `{base}/slack`, os escopos solicitados e um valor de `state`.
+
+O `state` é um nonce aleatório de 32 bytes, de uso único, guardado no Redis por 10 minutos e vinculado ao usuário do FluxPrompt que iniciou o fluxo. O callback valida e apaga esse valor antes de trocar o código, então um `state` reutilizado ou de outra origem é rejeitado. O ponto de entrada de instalação direta do Marketplace (`GET /integrations/slack/install/direct`) emite um nonce não vinculado e retorna um HTTP 302 para a URL de autorização do Slack; o código é então trocado em nome de qualquer conta do FluxPrompt que concluir o callback.
+
+Depois que você aprova a tela de consentimento, o Slack redireciona de volta com um código, que o FluxPrompt troca por tokens:
+
+```http
+POST https://slack.com/api/oauth.v2.access
+Content-Type: application/x-www-form-urlencoded
+```
+
+A troca armazena um `access_token`, um `refresh_token` opcional e um timestamp `expiresAt`. O identificador de conta da conexão é o `team.id` do Slack, e o FluxPrompt guarda `team_id`, `team_name` e `user_id` como metadados da conexão. Quando os tokens expiram, o FluxPrompt os renova automaticamente chamando o mesmo endpoint com `grant_type=refresh_token`.
+
+Todas as chamadas de API vão para a Slack Web API em `https://slack.com/api` com autenticação `Bearer`. Cada resposta é verificada quanto a `data.ok`; erros comuns do Slack, como `not_in_channel`, `channel_not_found`, `invalid_auth`, `missing_scope` e `time_in_past`, aparecem com mensagens mais claras.
+
+Os escopos padrão (que podem ser sobrescritos com a variável `SLACK_SCOPES` no servidor) são:
+
+```text
+channels:read, channels:history, channels:manage,
+groups:read, groups:history, groups:write,
+chat:write, users:read, reactions:write,
+emoji:read, files:read, files:write
+```
+
+O **Pull** associa cada tipo de objeto a um método do Slack: `channels` chama `conversations.list`, `channel_history` (o padrão, com alias a partir de `messages`) chama `conversations.history` e exige um canal, `users` chama `users.list` e `files` chama `files.list`.
+
+O **Push** associa cada ação a um método do Slack: `post_message` (o padrão) chama `chat.postMessage` e aceita um `thread_ts` opcional; com a formatação rica ligada, ele interpreta JSON de Block Kit. `schedule_message` chama `chat.scheduleMessage` e valida que `post_at` está no futuro. `add_reaction` chama `reactions.add` e valida o shortcode do emoji. `update_message` chama `chat.update`, `delete_message` chama `chat.delete` e `set_topic` chama `conversations.setTopic`. `upload_file` executa o upload externo em três etapas do Slack: `getUploadURLExternal`, um `POST` multipart do arquivo e depois `completeUploadExternal`.
+
+As listas de canais e usuários são preenchidas dinamicamente. Os canais vêm de um `conversations.list` paginado (rotulados como `# name`), os usuários vêm de `users.list` (bots e usuários apagados são filtrados) e o seletor de reações junta uma lista estática selecionada de emojis com o `emoji.list` do workspace (carregado só para a ação de adicionar reação).
+
+As credenciais ficam em `user_integrations` como tokens OAuth de acesso e de renovação criptografados. A criptografia é AES-256-GCM, com uma chave derivada uma única vez via HKDF-SHA256 a partir de `INTEGRATIONS_ENCRYPTION_KEY` (com fallback para `JWT_SECRET`), aplicada de forma transparente por um column transformer do TypeORM. O texto cifrado leva o prefixo `enc:v1:`, então linhas gravadas antes de a criptografia existir continuam sendo lidas como texto puro e são criptografadas na próxima gravação.
+
+## Eventos recebidos e App Home
+
+`POST /integrations/slack/events` é a request URL da Events API do Slack. Toda requisição é verificada contra `SLACK_SIGNING_SECRET` — HMAC-SHA256 sobre `v0:{timestamp}:{raw body}`, comparado em tempo constante, e rejeitada quando o timestamp tem mais de 5 minutos. O corpo bruto só é capturado nesse caminho, para que uploads grandes em outros lugares não sejam duplicados na memória.
+
+| Evento | Efeito |
+|---|---|
+| `url_verification` | Responde com o challenge para concluir o handshake |
+| `app_home_opened` | Publica a view do App Home com o status da conexão, os próximos passos e links de suporte via `views.publish` |
+| `app_uninstalled`, `tokens_revoked` | Apaga todas as linhas de `user_integrations` daquele `team_id` |
+
+A view do App Home usa links em markdown em vez de botões, então o app não precisa de uma request URL de interatividade.
+
+## Pré-requisitos e credenciais
+
+O Slack é uma integração OAuth de um clique. Você não fornece nenhuma chave ou token manualmente. `SLACK_CLIENT_ID`, `SLACK_CLIENT_SECRET` e `SLACK_SIGNING_SECRET` do app do Slack são variáveis de ambiente da plataforma, no servidor, e a configuração da integração não define nenhum `authFields`.
+
+<Note>
+Usuários finais devem seguir o guia [FluxPrompt para Slack](/integrations/pt-br/slack) em vez desta página — ele cobre a instalação, o convite do app para um canal e a desinstalação.
+</Note>
+
+<Info>
+A conexão começa pelo card de conexão do Slack, não por um formulário de campos. Na tela de consentimento OAuth, você autoriza o workspace de destino e concede os escopos solicitados.
+</Info>
+
+Os escopos solicitados no consentimento estão listados em [Como funciona por dentro](#como-funciona-por-dentro). Aprová-los é o que permite à integração ler canais e mensagens e postar em seu nome.
+
+## Conectando no FluxPrompt
+
+<Steps>
+<Step title="Adicione o nó do Slack">
+Abra o seletor de nós no seu flow e adicione o nó do Slack.
+</Step>
+<Step title="Selecione o Slack">
+Escolha o Slack como integração. O card de conexão do Slack aparece.
+</Step>
+<Step title="Clique em Connect to Slack">
+Selecione **Connect to Slack**. Um popup OAuth abre na página de autorização do Slack.
+</Step>
+<Step title="Autorize o workspace">
+Escolha o workspace a conectar e aprove os escopos solicitados. O popup fecha e o card mostra o estado **Connected**, com as opções **Reconnect** e **Disconnect**.
+</Step>
+</Steps>
+
+<Tip>
+Use **Reconnect** se algum dia precisar conceder escopos atualizados, e **Disconnect** para remover a conexão (é pedida uma confirmação).
+</Tip>
+
+## Referência de pull
+
+O pull obtém dados do Slack. Selecione um tipo de objeto e configure os campos dele.
+
+### Histórico do canal (Messages)
+
+Busca as mensagens recentes de um canal.
+
+| Campo | Tipo | Obrigatório | Descrição |
+|---|---|---|---|
+| channel | Seleção (dinâmica) | Sim | Canal de onde ler |
+| limit | Número | Não | Padrão 20, máximo 200 |
+| dateFrom | Data | Não | Início do intervalo, escolhido como MM/DD/YYYY |
+| dateTo | Data | Não | Fim do intervalo, escolhido como MM/DD/YYYY; cobre o dia inteiro |
+| threadOnly | Toggle | Não | Padrão false |
+| thread_ts | Texto | Não | TS da thread (mensagem pai); aparece quando threadOnly é true |
+
+<Note>
+`threadOnly` e `thread_ts` são controles só do frontend. O backend não os usa.
+</Note>
+
+<Note>
+O `conversations.history` do Slack filtra por segundos de epoch, então o adapter converte `dateFrom`/`dateTo` nos timestamps `oldest`/`latest` que a API espera. Nós salvos antes do seletor de datas guardavam um timestamp bruto diretamente em `oldest`/`latest` — o adapter ainda lê essas chaves quando o intervalo está vazio, então esses flows continuam funcionando. Um valor que não pode ser interpretado como data falha com uma mensagem clara em vez de chegar ao Slack.
+</Note>
+
+### Canais
+
+Lista os canais do workspace.
+
+| Campo | Tipo | Obrigatório | Descrição |
+|---|---|---|---|
+| limit | Número | Não | Padrão 50, máximo 1000 |
+| excludeArchived | Toggle | Não | Padrão true |
+| types | Seleção (estática) | Não | Canais públicos (`public_channel`) ou canais privados (`private_channel`); todos, se vazio |
+
+### Usuários
+
+Lista os membros do workspace.
+
+| Campo | Tipo | Obrigatório | Descrição |
+|---|---|---|---|
+| limit | Número | Não | Padrão 50, máximo 999 |
+| includeLocale | Toggle | Não | Padrão false |
+
+### Arquivos
+
+Lista arquivos, com filtro opcional por canal.
+
+| Campo | Tipo | Obrigatório | Descrição |
+|---|---|---|---|
+| channel | Seleção (dinâmica) | Não | Filtra por canal |
+| limit | Número | Não | Padrão 20, máximo 200 |
+
+## Referência de push
+
+O push executa uma ação no Slack. Selecione uma ação e configure os campos dela.
+
+### Postar mensagem
+
+Envia uma mensagem para um canal ou thread.
+
+| Campo | Tipo | Obrigatório | Descrição |
+|---|---|---|---|
+| channel | Seleção (dinâmica) | Sim | Canal de destino |
+| text | Área de texto | Não | Texto da mensagem |
+| thread_ts | Texto | Não | Responde em uma thread pelo timestamp da mensagem pai |
+| richFormatting | Toggle | Não | Formatação rica (Block Kit); padrão false |
+| blockKitJson | Área de texto | Não | JSON de Block Kit; aparece quando richFormatting é true |
+
+### Agendar mensagem
+
+Deixa uma mensagem na fila para envio em um horário futuro.
+
+| Campo | Tipo | Obrigatório | Descrição |
+|---|---|---|---|
+| channel | Seleção (dinâmica) | Sim | Canal de destino |
+| post_at | Data e hora | Sim | Horário de envio; precisa estar no futuro |
+| text | Área de texto | Sim | Texto da mensagem |
+
+### Adicionar reação
+
+Reage a uma mensagem com um emoji.
+
+| Campo | Tipo | Obrigatório | Descrição |
+|---|---|---|---|
+| channel | Seleção (dinâmica) | Sim | Canal que contém a mensagem |
+| timestamp | Texto | Sim | Timestamp da mensagem (ts) |
+| reactionName | Seleção (dinâmica) | Sim | Reação a selecionar (emoji) |
+
+### Atualizar mensagem
+
+Edita o texto de uma mensagem existente.
+
+| Campo | Tipo | Obrigatório | Descrição |
+|---|---|---|---|
+| channel | Seleção (dinâmica) | Sim | Canal que contém a mensagem |
+| timestamp | Texto | Sim | TS da mensagem |
+| text | Área de texto | Sim | Novo texto |
+
+### Apagar mensagem
+
+Remove uma mensagem.
+
+| Campo | Tipo | Obrigatório | Descrição |
+|---|---|---|---|
+| channel | Seleção (dinâmica) | Sim | Canal que contém a mensagem |
+| timestamp | Texto | Sim | TS da mensagem |
+
+### Definir tópico
+
+Define o tópico de um canal.
+
+| Campo | Tipo | Obrigatório | Descrição |
+|---|---|---|---|
+| channel | Seleção (dinâmica) | Sim | Canal de destino |
+| name | Texto | Sim | Tópico |
+
+### Enviar arquivo
+
+Envia um arquivo para um canal.
+
+| Campo | Tipo | Obrigatório | Descrição |
+|---|---|---|---|
+| channel | Seleção (dinâmica) | Sim | Canal de destino |
+| fileUrl | Texto | Sim | URL do arquivo a enviar |
+| filename | Texto | Não | Nome do arquivo |
+| initial_comment | Texto | Não | Comentário postado junto com o arquivo |
+
+## Solução de problemas
+
+<Accordion title="Postar falha com not_in_channel">
+O app do Slack não é membro daquele canal. Convide o bot para o canal primeiro e tente de novo. Postar em um canal em que o app não entrou retorna `not_in_channel`.
+</Accordion>
+
+<Accordion title="Uma ação falha com missing_scope">
+A conexão não tem o escopo que a ação exige. Abra o card de conexão do Slack e use **Reconnect** para conceder os escopos atualizados; depois rode a ação de novo.
+</Accordion>
+
+<Accordion title="Adicionar uma reação falha">
+Use um shortcode de emoji válido sem os dois-pontos em volta (por exemplo, `thumbsup`, e não `:thumbsup:`). A ação valida o shortcode contra a lista selecionada e a lista de emojis do workspace antes de chamar o Slack.
+</Accordion>
+
+<Accordion title="Uma mensagem agendada é rejeitada">
+O valor de `post_at` precisa estar no futuro. O Slack retorna `time_in_past` quando o horário agendado já passou; escolha um horário posterior e tente de novo.
+</Accordion>
+
+<Accordion title="A lista de canais está vazia">
+Ler canais privados exige o escopo `groups:read`. Se só aparecerem canais públicos, reconecte para conceder o escopo e depois recarregue a lista de canais.
+</Accordion>

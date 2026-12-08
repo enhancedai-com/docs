@@ -1,0 +1,110 @@
+---
+title: "Substituir um documento"
+description: "PUT /flux/memory-pods/:podId/replace-document — troca um arquivo existente por uma nova URL, com a opção de renomeá-lo."
+---
+
+Substitua um documento de um memory pod pelo conteúdo buscado em uma nova URL. Internamente, o endpoint apaga o arquivo antigo (incluindo os vetores) e ingere o novo pelo pipeline unificado.
+
+| Método | Caminho |
+| --- | --- |
+| `PUT` | `/flux/memory-pods/:podId/replace-document` |
+
+## Requisição
+
+### Headers
+
+```http
+api-key: <your-api-key>
+content-type: application/json
+```
+
+### Parâmetro de caminho
+
+| Campo | Tipo | Obrigatório | Observações |
+| --- | --- | --- | --- |
+| `podId` | UUID | sim | O pod dono do arquivo que será substituído. Precisa estar visível no escopo da api-key. |
+
+### Corpo
+
+| Campo | Tipo | Obrigatório | Observações |
+| --- | --- | --- | --- |
+| `newFileUrl` | string | sim | URL que o FluxPrompt vai buscar para ingerir o novo conteúdo. |
+| `oldFileName` | string | sim | `fileName` exato do arquivo a substituir. Diferencia maiúsculas de minúsculas. |
+| `newFileName` | string | não | Nome que o novo arquivo deve ter. Se omitido, usa o `oldFileName`. |
+
+```json
+{
+  "newFileUrl": "https://example.com/lab-results-v2.pdf",
+  "oldFileName": "lab-results.pdf",
+  "newFileName": "lab-results-v2.pdf"
+}
+```
+
+### Exemplo
+
+```bash
+curl -X PUT "https://app.fluxprompt.ai/flux/memory-pods/8c5b1b1c-3a4f-4b2e-9c5d-1a2b3c4d5e6f/replace-document" \
+  -H "api-key: <your-api-key>" \
+  -H "content-type: application/json" \
+  -d '{
+    "newFileUrl": "https://example.com/lab-results-v2.pdf",
+    "oldFileName": "lab-results.pdf",
+    "newFileName": "lab-results-v2.pdf"
+  }'
+```
+
+## Resposta
+
+Devolve o pod atualizado, com o novo arquivo na fila. O arquivo antigo some do array `files`:
+
+```json
+{
+  "success": true,
+  "data": {
+    "message": "File replaced",
+    "pods": {
+      "id": "8c5b1b1c-3a4f-4b2e-9c5d-1a2b3c4d5e6f",
+      "name": "Case 12345 — Patient X",
+      "embeddingModelName": "text-embedding-3-small",
+      "files": [
+        {
+          "id": "9d4e7f12-aabb-44cc-9988-1122334455dd",
+          "fileName": "lab-results-v2.pdf",
+          "chunkingMethod": "by1000Characters",
+          "metadatas": [],
+          "dimensions": [],
+          "status": "Enqueued"
+        }
+      ],
+      "dimensions": [],
+      "searchUsingDimensions": false,
+      "folderId": null,
+      "rank": null,
+      "description": "Pod for medical case 12345.",
+      "metadata": { "caseId": "12345", "patientId": "X" }
+    }
+  }
+}
+```
+
+<Note>
+  Assim como em [`POST add-document`](/main-api/specific-features/pt-br/memory-pods-api/add-document), a ingestão do novo arquivo é assíncrona. Consulte [`GET /memory-pods/get`](/main-api/specific-features/pt-br/memory-pods-api/list-pods) periodicamente até o novo arquivo chegar a `"Finished"`.
+</Note>
+
+## Comportamento
+
+- O arquivo antigo é apagado **antes** de o novo entrar na fila. Se o seu cliente estourar o timeout entre as duas etapas, o pod fica sem o arquivo temporariamente; repita a chamada para recuperar.
+- Se o `oldFileName` não existir no pod, a chamada falha com `400` antes de qualquer remoção.
+- O novo arquivo passa pelo pipeline unificado — modelo de embedding real do pod, índice correto do Pinecone, chunking configurado.
+
+## Erros
+
+| HTTP | Causa | O que fazer |
+| --- | --- | --- |
+| `400` | `podId` não é um UUID válido. | Use um UUID de uma resposta anterior. |
+| `400` | `newFileUrl` ausente ou vazio. | Informe uma URL que possa ser buscada. |
+| `400` | `oldFileName` não corresponde a nenhum arquivo atual. | Liste o pod antes para obter os nomes exatos dos arquivos. |
+| `400` | Pod não encontrado no escopo de quem chama. | Confira o tipo da api-key e o escopo do pod. |
+| `401` | Header `api-key` ausente ou inválido. | Confira o header. |
+
+Veja [Erros e dicas](/main-api/specific-features/pt-br/memory-pods-api/errors-and-tips).

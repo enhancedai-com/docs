@@ -1,0 +1,127 @@
+---
+title: "Integração com o Zapier"
+description: "Dispare flows a partir do Zapier e envie dados dos flows para webhooks do Zapier, tudo por webhooks, sem credenciais para gerenciar."
+---
+
+## Visão geral
+
+A integração com o Zapier conecta os seus flows ao Zapier por webhooks. O modo pull recebe dados que um Zap envia para o seu flow, seja escutando webhooks de entrada, seja consultando periodicamente um endpoint do Zapier. O modo push envia um payload do seu flow para uma URL de Catch Hook do Zapier. Não há OAuth nem troca de tokens; tudo funciona por webhook.
+
+| Recurso | Modo | Descrição |
+|---|---|---|
+| Ouvinte de webhook | Pull | Recebe os payloads que o Zapier entrega em uma URL de webhook própria do nó |
+| Consulta a endpoint | Pull | Faz uma requisição GET a um endpoint do Zapier e lê a resposta |
+| Enviar para webhook | Push | Faz POST de um payload em uma URL de Catch Hook do Zapier |
+
+## Como funciona por dentro
+
+O Zapier roda no modo de conexão por webhook. `getInstallUrl` retorna `{base}/integrations/zapier`, mas não existe uma etapa real de autorização: `exchangeCode` e `refreshAccessToken` lançam erro, e não há troca de credenciais. Você conecta com um corpo vazio, ou simplesmente pula a conexão.
+
+O **pull** tem dois tipos de objeto:
+
+- **Ouvinte de webhook** (o padrão) lê de um armazenamento em memória indexado por `nodeId`. O Zapier entrega os webhooks de entrada em `{apiBase}/webhooks/zapier/{nodeId}`, e o ouvinte guarda a entrega mais recente. Na execução do flow, ele retorna `{ payload, lastReceivedAt }`, ou só o payload quando um `webhookSessionId` é informado. Como o armazenamento fica em memória e é indexado por nó, cada instância de nó tem a própria URL e o próprio último payload recebido.
+- **Consulta a endpoint** faz um `GET` em `payload.zapierEndpointUrl` (obrigatório) com timeout de 30 segundos e limite de resposta de 10 MB. Se a resposta for um array, ela é cortada no limite, calculado como `min(limit || 10, 100)`.
+
+O **push** tem uma ação:
+
+- **Enviar para webhook** faz um `POST` em `payload.webhookUrl`. A URL precisa passar por uma lista de permitidos: a origem precisa ser exatamente `https://hooks.zapier.com` via HTTPS. É uma proteção contra SSRF, então qualquer outro host é rejeitado. É obrigatório um payload não nulo. Com `payloadFormat: json` (o padrão), a integração tenta `JSON.parse` e, se falhar, usa `{ value: <string> }`; com `payloadFormat: form`, ela envia `application/x-www-form-urlencoded`. Headers personalizados são mesclados, aceitando um objeto ou linhas `Key: Value` separadas por quebra de linha. A ação retorna `{ success, status, response }`.
+
+`getOptions` sempre retorna uma lista vazia (não há dropdowns dinâmicos), e `testConnection` retorna uma identidade ativa sintética, que é o que sustenta o botão **Test Push**. Nenhum token é armazenado.
+
+## Pré-requisitos e credenciais
+
+O Zapier não tem credenciais de conexão de verdade. Você conecta um nó sem se autenticar e depois configura um de dois padrões de webhook:
+
+1. **Ouvinte de webhook de entrada.** Copie a URL de webhook gerada, `{apiBase}/webhooks/zapier/{nodeId}`, e cole em uma ação **Webhooks by Zapier > POST** no seu Zap. O Zapier passa a entregar payloads ao seu nó.
+2. **Saída para um Catch Hook.** Cole uma URL de Catch Hook do Zapier no nó. A URL precisa começar com `https://hooks.zapier.com/`; qualquer outro host é bloqueado pela lista de permitidos contra SSRF. Isso vale tanto para a consulta a endpoint (pull) quanto para o envio para webhook (push).
+
+<Note>
+A config da integração define um campo opcional, `apiKey` ("API Key (Zapier App mode only)", placeholder "Optional — leave empty for Webhook mode"). O backend não o usa. Deixe-o vazio.
+</Note>
+
+## Conectando no FluxPrompt
+
+<Steps>
+<Step title="Adicione o nó do Zapier">
+Abra o seletor de nós no seu flow e adicione o nó do Zapier.
+</Step>
+<Step title="Selecione o Zapier">
+Escolha o Zapier como integração. Nenhuma credencial é necessária.
+</Step>
+<Step title="Conecte">
+Conecte o nó com um corpo vazio. Não há popup de OAuth nem chave para informar.
+</Step>
+<Step title="Copie ou cole uma URL de webhook">
+Para um ouvinte de webhook, use **Copy webhook URL** para copiar a URL `{apiBase}/webhooks/zapier/{nodeId}` do nó para a ação POST do seu Zap. Para uma consulta a endpoint ou uma ação de push, cole a sua URL de Catch Hook do Zapier (`https://hooks.zapier.com/...`) no nó.
+</Step>
+</Steps>
+
+<Tip>
+Em um nó ouvinte de webhook, use **Load last received** para buscar o payload mais recente que o Zapier entregou, assim você confirma a conexão e inspeciona o formato dos dados antes de executar o flow.
+</Tip>
+
+## Referência de pull
+
+O pull recebe dados no seu flow. Selecione um tipo de objeto e configure os campos dele.
+
+### Ouvinte de webhook
+
+Escuta os payloads que o Zapier entrega na URL de webhook deste nó.
+
+| Campo | Tipo | Obrigatório | Descrição |
+|---|---|---|---|
+| webhookUrl | Texto (somente leitura) | Não | URL de webhook para copiar no Zapier; resolvida em tempo de execução como `{apiBase}/webhooks/zapier/{nodeId}` |
+
+Copie a URL de webhook para o gatilho ou para a ação POST do Zapier. Use **Load last received** para ver o último payload armazenado.
+
+### Consulta a endpoint
+
+Faz uma requisição GET a um endpoint do Zapier e lê a resposta.
+
+| Campo | Tipo | Obrigatório | Descrição |
+|---|---|---|---|
+| zapierEndpointUrl | Texto | Sim | URL do webhook do Zapier a consultar para obter dados |
+| limit | Número | Não | Máximo de itens a retornar; padrão 1. Quando a resposta é um array, ela é cortada em `min(limit || 10, 100)` |
+
+## Referência de push
+
+O push envia um payload do seu flow para o Zapier. Selecione uma ação e configure os campos dela.
+
+### Enviar para webhook
+
+Faz POST de um payload em uma URL de Catch Hook do Zapier.
+
+| Campo | Tipo | Obrigatório | Descrição |
+|---|---|---|---|
+| webhookUrl | Texto | Sim | URL de Catch Hook do Zapier; precisa começar com `https://hooks.zapier.com/` |
+| payloadFormat | Seleção (estática) | Não | `json` (JSON) ou `form` (Form Data); padrão `json` |
+| payload | Área de texto | Sim | O corpo do payload a enviar |
+| customHeaders | Área de texto | Não | Headers personalizados como objeto JSON ou linhas `Key: Value` separadas por quebra de linha |
+
+<Warning>
+A URL de webhook precisa começar com `https://hooks.zapier.com/`. Outros hosts são rejeitados pela lista de permitidos contra SSRF, que exige que a origem seja exatamente `https://hooks.zapier.com` via HTTPS.
+</Warning>
+
+Use **Test Push** para enviar um payload de exemplo ao seu Catch Hook e confirmar que o Zap o recebe.
+
+## Solução de problemas
+
+<Accordion title="O ouvinte de webhook retorna null">
+Nenhum webhook foi recebido para este nó ainda. O armazenamento fica vazio até o Zapier entregar um payload. Dispare o Zap para que ele faça POST na URL de webhook do nó e depois use **Load last received** para confirmar que o payload chegou.
+</Accordion>
+
+<Accordion title="O push é rejeitado">
+A URL de webhook precisa começar com `https://hooks.zapier.com/`. A lista de permitidos contra SSRF exige que a origem seja exatamente `https://hooks.zapier.com` via HTTPS, então qualquer outro host é bloqueado. Copie a URL diretamente de um gatilho **Webhooks by Zapier > Catch Hook**.
+</Accordion>
+
+<Accordion title="O payload não é interpretado como JSON">
+Com `payloadFormat: json`, a integração executa `JSON.parse` no payload. Se a interpretação falhar, ela usa `{ value: <string> }` e envia isso no lugar. Envie um JSON válido se você precisa do formato estruturado, ou mude para Form Data.
+</Accordion>
+
+<Accordion title="Os headers personalizados não são aplicados">
+Informe os headers personalizados como um objeto JSON ou como linhas `Key: Value` separadas por quebra de linha (um header por linha). Outros formatos não são interpretados.
+</Accordion>
+
+<Accordion title="A consulta retorna um único item">
+O limite padrão é 1. Quando o endpoint retorna um array, aumente o `limit` para retornar mais itens. O teto efetivo é `min(limit || 10, 100)`.
+</Accordion>

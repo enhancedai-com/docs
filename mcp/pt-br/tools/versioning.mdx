@@ -106,8 +106,11 @@ aceita de volta em **Edit Agent JSON**. Exige o escopo `read`.
 - Sem `versionId`, você recebe a versão ativa — a que uma execução usa.
 - O `versionId` da resposta é a versão de onde a exportação foi lida. `null` significa que o agente não
   tem controle de versão, ou ainda não tem versão ativa; confira `versionControlEnabled` com o `get_agent`.
-- Todos os campos armazenados são mantidos. A importação do editor lê só `nodes` e `edges`, então a
-  exportação inteira pode ser colada lá.
+- Todos os campos armazenados são mantidos, com uma exceção: um node Small Memory (`fluxObject`) que não
+  está no modo chat é exportado sem `data.entries` e `data.userSessionsChat`, porque as entradas guardadas
+  e as sessões são estado de execução, não configuração. A importação do editor lê só `nodes` e `edges`,
+  então a exportação inteira pode ser colada lá. Uma exportação recriada pelo editor ou pelo
+  `create_version` mantém o node Small Memory e as configurações dele, mas não o conteúdo.
 - Para salvar uma exportação editada como nova versão, passe os `nodes` e `edges` dela para o `create_version`.
 
 <Tip>

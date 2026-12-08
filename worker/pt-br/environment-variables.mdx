@@ -3,7 +3,7 @@ title: "Variáveis de Ambiente"
 description: "Todas as variáveis de ambiente que o worker lê, do worker/.env.example e do schema em src/env.ts, com obrigatoriedade e função de cada uma."
 ---
 
-51 env vars no `worker/.env.example`. O schema Zod do `src/env.ts` valida essas mais 18 outras vars que não estão no `.env.example` (várias Obrigatórias) — os dois conjuntos estão na tabela abaixo, 69 linhas no total. Legenda: **Obrigatória** = a app quebra ou uma feature falha silenciosamente sem ela, **Opcional** = tem default/fallback no código.
+53 env vars no `worker/.env.example`. O schema Zod do `src/env.ts` valida essas mais 18 outras vars que não estão no `.env.example` (várias Obrigatórias) — os dois conjuntos estão na tabela abaixo, 71 linhas no total. Legenda: **Obrigatória** = a app quebra ou uma feature falha silenciosamente sem ela, **Opcional** = tem default/fallback no código.
 
 | Var | Obrigatória? | Propósito |
 |---|---|---|
@@ -77,8 +77,10 @@ description: "Todas as variáveis de ambiente que o worker lê, do worker/.env.e
 | EMAIL_PASSWORD | Opcional | senha SMTP — mesmo valor do `back` |
 | EMAIL_FROM_ADDRESS | Opcional | remetente dos emails do output node enviados por SMTP — mesmo valor do `back` |
 | EGRESS_POLICY_MODE | Opcional | guarda de egress da entrega de saída (`egress-policy.ts`): `off`, `report` ou `enforce` (padrão `report` — loga `egress_would_refuse`, não bloqueia nada) |
+| RUN_SEED_FALLBACK_MAX_BYTES | Opcional | máximo de bytes que o worker lê do run seed completo quando a rota `/worker/run-seed/:id/skeleton` do back responde 404 e o worker monta o skeleton sozinho; acima disso a execução falha com um erro `RunSeedTooLarge` não repetível (padrão 20971520, 20 MiB) |
+| WORKER_MEMORY_LOG_SAMPLE_RATE | Opcional | fração das activities de node que registram a telemetria de memória do worker, de `0` (nenhuma) a `1` (todas) (padrão `0.01`) |
 
-Todas as 69 vars estão em uso ativo, exceto `AWS_REGION` e `PINECONE_ENV`, que são validadas pelo schema Zod mas nunca lidas em nenhum lugar do código da aplicação (veja as linhas acima). `LAMBDA_ENDPOINT`, `CLAIM_CHECK_THRESHOLD_BYTES`, `APICALLER_MAX_RESULT_BYTES`, `MCP_MAX_RESULT_BYTES`, `LOG_PROVIDER_OPTIONS`, `FAL_KEY`, `STABILITY_AI_API_KEY` e `IDEOGRAM_API_KEY` são lidas direto via `process.env`, fora do schema Zod — sem type-safety aí, mas é esperado já que todas são opcionais com fallback.
+Todas as 71 vars estão em uso ativo, exceto `AWS_REGION` e `PINECONE_ENV`, que são validadas pelo schema Zod mas nunca lidas em nenhum lugar do código da aplicação (veja as linhas acima). `LAMBDA_ENDPOINT`, `CLAIM_CHECK_THRESHOLD_BYTES`, `APICALLER_MAX_RESULT_BYTES`, `MCP_MAX_RESULT_BYTES`, `LOG_PROVIDER_OPTIONS`, `FAL_KEY`, `STABILITY_AI_API_KEY` e `IDEOGRAM_API_KEY` são lidas direto via `process.env`, fora do schema Zod — sem type-safety aí, mas é esperado já que todas são opcionais com fallback.
 
 ## Pegadinha cross-repo
 

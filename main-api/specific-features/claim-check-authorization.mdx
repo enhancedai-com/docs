@@ -31,7 +31,9 @@ So the caller has to present something it cannot derive from the key. Every node
 stores a **run token** — a random UUID in `node_executions.runToken`, minted when the row is
 opened and never returned by the API (`select: false` on the column). The worker receives it as an
 argument of the workflow, keeps it in an `AsyncLocalStorage` bound once at activity registration,
-and sends it with every claim-check call.
+and sends it with every claim-check call. This includes the steps the flow workflow runs for a node
+itself: closing a Flow Caller or Library node, evaluating a Condition node, and writing each Array
+Loop iteration. Each of them receives the token of that node's own execution row.
 
 <Note>
   The token is a capability, not an identity. It is never logged, never rendered, and never part of
@@ -77,10 +79,14 @@ rows belong to the same run:
 2. The owner row stores the key in its `outputData` (or `input`) envelope and has a `runId`.
 3. Another `node_executions` row with the same `runId` and `flowId` carries the presented token.
 
-A parent run and the sub-flows it calls share one `runId`, so the `flowId` match keeps a sub-flow
-from reading its parent's payloads, and the reverse. If the same-run lookup fails, the read is
-treated as a mismatch and settled by the `claim_check_authz_enforce` flag, as described below.
-Writes still require the owner row's own token.
+When the back runs a sub-flow inside the parent's loop, the parent run and the sub-flow share one
+`runId`, so the `flowId` match keeps a sub-flow from reading its parent's payloads, and the
+reverse. When the worker runs a sub-flow as a child workflow, the sub-flow has its own `runId`, so
+the same-run lookup never matches across the two. The Flow Caller or Library node then reads the
+sub-flow's outputs with the token of the sub-flow's own output row, which it reads from
+`node_executions` itself. If the same-run lookup fails, the read is treated as a mismatch and
+settled by the `claim_check_authz_enforce` flag, as described below. Writes still require the
+owner row's own token.
 
 ## The `claim_check_authz_enforce` flag
 

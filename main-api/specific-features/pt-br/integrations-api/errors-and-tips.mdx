@@ -1,0 +1,191 @@
+---
+title: "Erros, dicas e perguntas frequentes"
+description: "Erros HTTP comuns, solução de problemas, dicas e truques, perguntas frequentes e onde buscar mais ajuda."
+---
+
+Quando algo dá errado, a resposta não é um `200` verde. Esta página cobre os códigos que você pode ver, além de dicas para tirar o máximo da Integrations API.
+
+## Erros comuns
+
+### 400 Bad Request
+
+Falta um campo obrigatório no corpo da requisição, ou um dos IDs não é um UUID válido.
+
+**Causas comuns:**
+
+- Em `POST /integrations/agents`: você não enviou **nem** `folderId` **nem** `folderName` — informe pelo menos um.
+- `folderId` não é um UUID, ou `folderName` é uma string vazia.
+- O `:id` do caminho em `GET`/`PATCH /integrations/agents/:id` não é um UUID.
+- A pasta que você indicou pertence a um space e você não enviou `spaceId`. A mensagem cita o space que faltou na requisição, então reenvie a mesma requisição com esse `spaceId`.
+
+**Solução:** confira se `name`, `type` e `folderId` ou `folderName` estão todos presentes e escritos corretamente. UUIDs têm este formato: `9f2b3c4a-1111-2222-3333-444455556666`.
+
+**Nos [endpoints de documentação](/main-api/specific-features/pt-br/integrations-api/companion-docs):**
+
+- Em `PUT .../documentation`: o corpo não tem `md`, ou `md` é uma string vazia. Ele precisa conter o documento inteiro como uma só string, com as quebras de linha escritas como `\n`.
+- Em `POST .../documentation/regenerate`: a mensagem `Documentation generation already in progress` significa que uma atualização desta mesma entidade já está rodando — muitas vezes iniciada por uma execução que acabou de terminar, ou por uma nova tentativa sua. Espere alguns segundos e envie de novo. Não é um problema de validação da sua requisição.
+
+### 401 Unauthorized
+
+A sua API key está ausente, expirada ou errada.
+
+**Solução:** copie a chave de novo na interface do FluxPrompt. Confira se ela foi colada no header `api-key` sem espaços extras. Se você regenerou a chave recentemente, a antiga para de funcionar na hora.
+
+### 403 Forbidden
+
+Você está autenticado, mas não tem permissão para fazer isso — normalmente porque o space ou a pasta pertence a outra pessoa, porque a sua participação na organização dona do space não está mais ativa, ou porque uma pasta que você indicou por `folderId` fica em um space diferente do `spaceId` que você enviou.
+
+**Solução:** confira se o `spaceId` enviado é um a que você tem acesso. A lista retornada por [`GET /integrations/folders`](/main-api/specific-features/pt-br/integrations-api/list-folders) só mostra pastas que você pode usar, então, na dúvida, liste as pastas de novo e pegue um ID atualizado.
+
+Deixar o `spaceId` de fora por completo é outro caso: isso dá `400`, não `403`, e a mensagem cita o space que você precisa enviar.
+
+**Nos [endpoints de documentação](/main-api/specific-features/pt-br/integrations-api/companion-docs)**, a mensagem diz qual regra você violou:
+
+| Mensagem | Significado | Solução |
+| --- | --- | --- |
+| `You do not have access to this documentation` | Você está autenticado, mas não consegue ver esta pasta, space ou organização de forma alguma. | Confirme se o id pertence a algo que você consegue abrir no FluxPrompt. |
+| `Only an admin can change this documentation` | Você consegue *ler* o documento do space ou da organização, mas escrever exige ser admin. Documentos de space exigem admin do space ou da organização; documentos de organização exigem admin da organização. | Peça a um admin que faça a mudança ou que lhe dê o papel. O `GET` continua funcionando. |
+| `A space-scoped API key cannot change organization documentation` | A chave que você usou é restrita a um único space, e os documentos da organização estão fora do alcance dela — independentemente do seu próprio papel. | Use uma API key de usuário para os documentos da organização. |
+
+Tanto `PUT` quanto `POST .../regenerate` contam como escrita, então as regras de admin valem para os dois.
+
+### 404 Not Found
+
+A pasta que você indicou com `folderId` não existe (ou você não consegue vê-la). Em `GET`/`PATCH /integrations/agents/:id`, o ID do agente não existe ou você não tem acesso a ele.
+
+**Solução:** busque a lista de pastas de novo e copie um ID atual. Ou use [`GET /integrations/agents`](/main-api/specific-features/pt-br/integrations-api/list-agents) para confirmar que o agente existe e está visível para você.
+
+**`This resource has no documentation yet`** é outra situação, e a surpresa mais comum nos [endpoints de documentação](/main-api/specific-features/pt-br/integrations-api/companion-docs). Não há nada de errado com o seu id nem com a sua chave — a entidade existe, você consegue vê-la, e simplesmente não há documento armazenado para ela.
+
+**Solução:** envie `POST .../documentation/regenerate` uma vez (ou envie o seu próprio conteúdo com `PUT`). A partir daí, o `GET` funciona. Os documentos de agentes costumam ser criados para você; os documentos de pasta, space, organização e usuário são criados na primeira vez que alguém pede um, na interface ou pela API.
+
+### 422 Unprocessable Entity
+
+**Causas possíveis:**
+
+- Você enviou `folderName: "Shared"` ou `folderName: "Default"`. Esses nomes são reservados — escolha outro.
+- Você enviou um campo `content`, mas a estrutura dele é inválida (por exemplo, falta um ID de node ou o nome de um handle está errado).
+- Você chamou o `PATCH` com o corpo vazio (sem `name` e sem `content`).
+
+**Solução:** corrija o campo, omita `content` (o template padrão é usado no `POST`) ou garanta que o corpo do seu `PATCH` tenha pelo menos um entre `name`/`content`.
+
+### 500 Internal Server Error
+
+Algo deu errado do nosso lado. Isso é raro.
+
+**Solução:** espere um minuto e tente de novo. Se continuar acontecendo, fale com o suporte e informe o horário da requisição.
+
+## Dicas e truques
+
+### Salve as suas requisições como uma Postman Collection
+
+Depois de configurar uma requisição, clique no botão **Save** (canto superior direito do painel da requisição) e salve-a em uma Collection com um nome como `FluxPrompt Integrations`. Assim as suas requisições ficam a um clique de distância para sempre.
+
+### Teste em staging antes de produção
+
+Se a sua equipe tem um ambiente de staging, teste lá primeiro. Basta trocar a variável `baseUrl` do seu ambiente no Postman de `https://api.fluxprompt.ai` para `https://api-staging.fluxprompt.ai`. Nada mais precisa mudar.
+
+### Use uma API key de space para integrações
+
+Se você está configurando uma ferramenta de terceiros (Zapier, Make, n8n etc.) que só deve ver um space, peça ao seu admin uma **API key de space** em vez de usar a sua chave pessoal. O sistema restringe tudo a esse space automaticamente — até a lista de pastas e agentes.
+
+<Note>
+Uma API key de space naturalmente não consegue criar flows na sua pasta *privada*, já que, por definição, ela é restrita a um space. Use uma API key de usuário para trabalhar com pastas privadas.
+</Note>
+
+### Esconda a sua API key no Postman
+
+Ao compartilhar gravações de tela ou capturas de tela, evite mostrar a chave. No Postman, marque a variável com o tipo **Secret** ao criá-la — o valor fica oculto por padrão.
+
+### Guarde a referência de URLs
+
+Você vai usar estas o tempo todo:
+
+| O quê | Método | URL |
+|------|--------|-----|
+| Listar pastas | `GET` | `{{baseUrl}}/integrations/folders` |
+| Listar pastas pelo nome | `GET` | `{{baseUrl}}/integrations/folders?name=<text>` |
+| Listar agentes (com os endpoints deles) | `GET` | `{{baseUrl}}/integrations/agents` |
+| Buscar agentes pelo nome | `GET` | `{{baseUrl}}/integrations/agents?name=<text>` |
+| Buscar agentes pelo nome (obsoleto) | `GET` | `{{baseUrl}}/integrations/agents?search=<text>` |
+| Criar um agente | `POST` | `{{baseUrl}}/integrations/agents` |
+| Obter o JSON completo de um agente | `GET` | `{{baseUrl}}/integrations/agents/<id>` |
+| Atualizar um agente | `PATCH` | `{{baseUrl}}/integrations/agents/<id>` |
+| Ler um documento companheiro | `GET` | `{{baseUrl}}/integrations/agents/<id>/documentation` |
+| Substituir um documento companheiro | `PUT` | `{{baseUrl}}/integrations/agents/<id>/documentation` |
+| Atualizar um documento companheiro | `POST` | `{{baseUrl}}/integrations/agents/<id>/documentation/regenerate` |
+
+Troque `agents/<id>` por `folders/<id>`, `spaces/<id>`, `organizations/<id>` ou `me` para alcançar os outros quatro escopos.
+
+## Perguntas frequentes
+
+<AccordionGroup>
+  <Accordion title="Posso usar isto sem o Postman?">
+    Sim — qualquer ferramenta que faça requisições HTTP funciona (curl, Insomnia, Hoppscotch, Zapier, o seu editor de código etc.). O Postman é só o mais amigável para iniciantes.
+  </Accordion>
+
+  <Accordion title="Devo usar folderId ou folderName?">
+    Se você já tem o UUID da pasta em mãos, use `folderId` — é o mais explícito. Se você quer uma única chamada que funcione exista a pasta ou não, use `folderName`. A maioria dos scripts de automação acaba usando `folderName`, porque ele é idempotente.
+  </Accordion>
+
+  <Accordion title="O spaceId que eu envio é o mesmo da URL quando abro um space na interface do FluxPrompt?">
+    Sim. Não existe um "ID de space da API" separado — o front end e a API compartilham os mesmos UUIDs.
+  </Accordion>
+
+  <Accordion title="O que space: null significa, na prática?">
+    Significa que a pasta fica na sua área *privada* — e não em um space de equipe. Para criar flows nela pela API, deixe `spaceId` fora do corpo da requisição.
+  </Accordion>
+
+  <Accordion title="Por que ?search= foi renomeado para ?name=?">
+    Consistência: o novo filtro `?name=` em `GET /integrations/folders` filtra pelo nome da pasta, e queríamos que os dois endpoints usassem o mesmo parâmetro. O antigo `?search=` continua funcionando como alias obsoleto em `/agents`.
+  </Accordion>
+
+  <Accordion title="O PATCH /integrations/agents/:id mescla os nodes no flow existente ou os substitui?">
+    Ele **substitui**. Quando `content` é enviado, a API faz uma sincronização completa — todo node ou edge que não estiver no seu payload é removido. Se você só quer ajustar uma parte, faça `GET` primeiro, modifique em memória e depois envie tudo de volta com `PATCH`.
+  </Accordion>
+
+  <Accordion title="Posso mover um agente para outra pasta ou space pelo PATCH?">
+    Não — o PATCH só atualiza `name` e `content`. Use a interface para mover agentes entre pastas ou spaces.
+  </Accordion>
+
+  <Accordion title="Posso apagar um agente pela API?">
+    Ainda não. Por enquanto, a exclusão só é feita pela interface. Se o seu fluxo de trabalho precisa de exclusão pela API, avise o seu admin.
+  </Accordion>
+
+  <Accordion title="Quantos flows posso criar?">
+    Este endpoint não impõe um limite específico, mas os limites do plano da sua conta continuam valendo (da mesma forma que na interface).
+  </Accordion>
+
+  <Accordion title="A minha API key parou de funcionar. Por quê?">
+    A causa mais comum: alguém (você ou um admin) a regenerou. Sempre pegue o valor atual no seu perfil.
+  </Accordion>
+
+  <Accordion title="Vejo flows de outros spaces que eu não esperava. Isso é um vazamento?">
+    Não — esses são spaces a que você realmente tem acesso. O endpoint só retorna o que você já consegue ver na interface. Se quiser um escopo mais restrito, use uma API key de space.
+  </Accordion>
+
+  <Accordion title="A resposta da documentação parece vazia no Postman. A requisição falhou?">
+    Provavelmente não. Os endpoints de documentação retornam `text/markdown`, não JSON, e a aba **Pretty** do Postman não tem nada para formatar. Mude o painel de resposta para **Raw** ou **Preview** e o documento aparece. Uma falha de verdade sempre vem com um código de status `4xx`.
+  </Accordion>
+
+  <Accordion title="Como eu chamo de fato a URL do agente depois de obtê-la?">
+    Isso está documentado à parte, nas configurações do Flow Global Node de cada flow (procure o botão **Copy API Schema**). O schema explica o corpo da requisição para aquele flow específico.
+  </Accordion>
+</AccordionGroup>
+
+## Onde buscar mais ajuda
+
+<CardGroup cols={2}>
+  <Card title="Ajuda no app" icon="circle-question">
+    Clique no ícone `?` no canto superior direito do FluxPrompt para ver a ajuda contextual.
+  </Card>
+  <Card title="Equipe de engenharia" icon="slack">
+    Chame no canal do Slack que você costuma usar.
+  </Card>
+  <Card title="Referência base da API" icon="book">
+    Disponível em `<baseUrl>/flux-documentation` — a sua equipe pode lhe passar as credenciais.
+  </Card>
+  <Card title="Voltar à visão geral" icon="arrow-left" href="/main-api/specific-features/pt-br/integrations-api/overview">
+    Volte à visão geral da Integrations API.
+  </Card>
+</CardGroup>

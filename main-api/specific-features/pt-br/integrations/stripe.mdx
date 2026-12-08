@@ -1,0 +1,246 @@
+---
+title: "Integração com o Stripe"
+description: "Leia dados do Stripe como clientes, cobranças e faturas, e crie objetos no Stripe como clientes, produtos, preços e faturas a partir dos seus flows."
+---
+
+## Visão geral
+
+A integração com o Stripe permite ler e escrever em uma conta do Stripe conectada dentro de um flow. O modo pull lista ou pesquisa objetos do Stripe e traz os dados para o seu flow. O modo push cria e atualiza objetos no Stripe, incluindo clientes, produtos, preços e faturas.
+
+| Recurso | Modo | Descrição |
+|---|---|---|
+| Clientes | Pull | Lista ou pesquisa registros de clientes |
+| Cobranças | Pull | Lista cobranças |
+| Faturas | Pull | Lista faturas |
+| Assinaturas | Pull | Lista assinaturas |
+| Payment intents | Pull | Lista payment intents |
+| Repasses | Pull | Lista repasses (payouts) |
+| Produtos | Pull | Lista os produtos do catálogo |
+| Preços | Pull | Lista preços, com filtro opcional por produto |
+| Saldo | Pull | Retorna o saldo atual da conta |
+| Disputas | Pull | Lista disputas |
+| Criar cliente | Push | Cria um cliente |
+| Atualizar cliente | Push | Atualiza um cliente existente |
+| Criar produto | Push | Cria um produto |
+| Criar preço | Push | Cria um preço para um produto |
+| Criar fatura | Push | Cria uma fatura em rascunho para um cliente |
+| Finalizar fatura | Push | Finaliza uma fatura em rascunho |
+| Enviar fatura | Push | Envia uma fatura finalizada |
+
+## Como funciona por dentro
+
+Embora a integração declare o método de autenticação `oauth2`, o Stripe se conecta com credenciais, não com um fluxo OAuth. A URL de instalação retorna só um callback do frontend, e os handlers de troca de código e de renovação de token lançam erro de propósito, porque as chaves secretas do Stripe não expiram. A conexão é feita inteiramente pelo caminho de credenciais.
+
+Quando você conecta, o FluxPrompt lê dois valores: `stripeSecretPassword` (a sua chave secreta) e `stripeMode` (`live` ou `test`, com padrão `test`). Primeiro ele confere se o prefixo da chave corresponde ao modo: `sk_live_` para live e `sk_test_` para test. Depois valida a chave instanciando o SDK oficial do Stripe para Node e chamando `accounts.retrieve()`, com `balance.retrieve()` como alternativa. O id da conta do Stripe vira o provider account id da conexão. As credenciais criptografadas guardam `stripeSecretPassword` e `stripeMode`, e `stripeMode` também fica salvo como metadado da conexão.
+
+A integração usa o SDK oficial `stripe` para Node, fixado na versão de API `2022-11-15`, e cria um cliente novo a cada chamada.
+
+O **pull** valida o tipo de objeto pedido e despacha para um handler específico de cada tipo. Cada handler aceita `limit` (padrão 10, máximo 100) e um intervalo `dateFrom`/`dateTo`, convertido em um intervalo Unix de `created`. Muitos tipos de objeto aceitam uma `searchQuery` bruta do Stripe, repassada ao endpoint `*.search` correspondente, além de um `statusFilter` e de um `customerId` ou `productId` quando fazem sentido. As respostas são normalizadas para subconjuntos compactos de campos, e um valor `amount_formatted` leva em conta moedas sem casas decimais, como `jpy`, `vnd`, `clp` e `krw`. Os sinais de paginação `has_more` e `next_page` aparecem na resposta.
+
+O **push** valida a ação e os campos obrigatórios dela e depois cria o objeto pelo SDK. As faturas são criadas com `collection_method` definido como `send_invoice` e `auto_advance` definido como `false`. Valores de preço informados em dólares são convertidos para centavos. Metadados enviados como JSON em `metadataJson` são interpretados e anexados ao objeto criado.
+
+As opções dos dropdowns são resolvidas dinamicamente. `statusFilter` é uma lista estática por tipo de objeto. `customerId`, `productId` e `invoiceId` usam busca remota, recuperando pelo id ou executando um `list`/`search` do Stripe enquanto você digita.
+
+O filtro de status de cobranças, payment intents e disputas é aplicado no cliente depois que os resultados chegam, então aumentar o `limit` pode mudar quais linhas correspondem. Não há renovação de token. As credenciais ficam em `user_integrations.apiCredentialsEncrypted`.
+
+## Pré-requisitos e credenciais
+
+O Stripe é uma integração por API key. Você conecta colando uma chave secreta do Stripe e selecionando o modo a que ela pertence.
+
+<Steps>
+<Step title="Abra o Stripe Dashboard">
+Entre em [dashboard.stripe.com](https://dashboard.stripe.com).
+</Step>
+<Step title="Vá em Developers > API keys">
+Abra [dashboard.stripe.com/apikeys](https://dashboard.stripe.com/apikeys). A página lista as suas chaves publicáveis e secretas.
+</Step>
+<Step title="Escolha o modo test ou live">
+Use o seletor test/live do dashboard para escolher o modo que você quer. Chaves de teste começam com `sk_test_` e chaves live começam com `sk_live_`.
+</Step>
+<Step title="Copie a chave secreta">
+Revele e copie a chave secreta completa. Copie o valor inteiro, incluindo o prefixo `sk_test_` ou `sk_live_`.
+</Step>
+</Steps>
+
+Campos da conexão:
+
+| Campo | Rótulo | Obrigatório | Opções | Padrão | Placeholder |
+|---|---|---|---|---|---|
+| stripeSecretPassword | Secret key | Sim | -- | -- | `sk_test_...` ou `sk_live_...` |
+| stripeMode | Mode | Sim | Test (`test`), Live (`live`) | `test` | -- |
+
+<Warning>
+O prefixo da chave precisa corresponder ao modo selecionado: `sk_test_` com Test, `sk_live_` com Live. Uma chave que não corresponde é rejeitada na conexão. Dados de teste ficam invisíveis para uma chave live, e dados live ficam invisíveis para uma chave de teste.
+</Warning>
+
+## Conectando no FluxPrompt
+
+<Steps>
+<Step title="Adicione o nó do Stripe">
+Abra o seletor de nós no seu flow e adicione o nó do Stripe.
+</Step>
+<Step title="Selecione o Stripe">
+Escolha o Stripe como integração. O formulário de conexão aparece.
+</Step>
+<Step title="Informe a chave secreta e o modo">
+Cole a sua chave secreta em **Secret key** e defina **Mode** como Test ou Live, de acordo com o prefixo da chave.
+</Step>
+<Step title="Conecte">
+Envie o formulário. O FluxPrompt valida a chave na sua conta do Stripe e mostra o estado conectado quando dá certo.
+</Step>
+</Steps>
+
+## Referência de pull
+
+O pull busca dados do Stripe. Selecione um tipo de objeto e configure os campos dele. Todos os tipos de objeto, exceto **Balance**, compartilham o mesmo conjunto de campos.
+
+| Campo | Tipo | Obrigatório | Descrição |
+|---|---|---|---|
+| dateFrom | Data | Não | Início do intervalo de criação |
+| dateTo | Data | Não | Fim do intervalo de criação |
+| statusFilter | Seleção (dinâmica) | Não | Filtra por status; o padrão é "Any". Disponível para cobranças, faturas, assinaturas, payment intents, repasses, disputas, produtos e preços |
+| productId | Seleção (dinâmica, busca remota) | Não | "Search products (optional)". Disponível só para preços |
+| customerId | Seleção (dinâmica, busca remota) | Não | "Search customers (optional)" |
+| limit | Número | Não | Padrão 20, máximo 100 |
+| searchQuery | Área de texto | Não | "Stripe Search query (when supported for this object)" |
+
+### Clientes
+
+Lista ou pesquisa registros de clientes. Usa os campos de pull compartilhados.
+
+### Cobranças
+
+Lista cobranças. Usa os campos de pull compartilhados. O filtro de status é aplicado no cliente depois que os resultados chegam.
+
+### Faturas
+
+Lista faturas. Usa os campos de pull compartilhados.
+
+### Assinaturas
+
+Lista assinaturas. Usa os campos de pull compartilhados.
+
+### Payment intents
+
+Lista payment intents. Usa os campos de pull compartilhados. O filtro de status é aplicado no cliente depois que os resultados chegam.
+
+### Repasses
+
+Lista repasses (payouts). Usa os campos de pull compartilhados.
+
+### Produtos
+
+Lista os produtos do seu catálogo. Usa os campos de pull compartilhados.
+
+### Preços
+
+Lista preços. Usa os campos de pull compartilhados, incluindo o filtro **productId** para restringir a um produto específico.
+
+### Saldo
+
+Retorna o saldo atual da conta. Este tipo de objeto não tem campos.
+
+### Disputas
+
+Lista disputas. Usa os campos de pull compartilhados. O filtro de status é aplicado no cliente depois que os resultados chegam.
+
+## Referência de push
+
+O push cria ou atualiza um objeto no Stripe. Selecione uma ação e configure os campos dela. Várias ações aceitam um campo compartilhado **metadataJson**, uma área de texto com o rótulo "Metadata (JSON object)" que recebe um objeto JSON como `{"order_id":"123"}`.
+
+### Criar cliente
+
+Cria um cliente.
+
+| Campo | Tipo | Obrigatório | Descrição |
+|---|---|---|---|
+| customerEmail | Texto | Sim | "Email" |
+| customerName | Texto | Não | "Name" |
+| metadataJson | Área de texto | Não | Metadados (objeto JSON) |
+
+### Atualizar cliente
+
+Atualiza um cliente existente.
+
+| Campo | Tipo | Obrigatório | Descrição |
+|---|---|---|---|
+| customerId | Seleção (dinâmica, busca remota) | Sim | "Search customers" |
+| customerEmail | Texto | Não | "Email" |
+| customerName | Texto | Não | "Name" |
+| metadataJson | Área de texto | Não | Metadados (objeto JSON) |
+
+### Criar produto
+
+Cria um produto.
+
+| Campo | Tipo | Obrigatório | Descrição |
+|---|---|---|---|
+| productName | Texto | Sim | Nome do produto |
+| description | Área de texto | Não | Descrição do produto |
+| metadataJson | Área de texto | Não | Metadados (objeto JSON) |
+
+### Criar preço
+
+Cria um preço para um produto existente.
+
+| Campo | Tipo | Obrigatório | Descrição |
+|---|---|---|---|
+| productId | Seleção (dinâmica, busca remota) | Sim | "Search products" |
+| amountDollars | Número | Sim | "Unit amount (dollars)"; convertido para centavos |
+| currency | Texto | Sim | Código de moeda de 3 letras; padrão `usd` |
+| priceRecurringInterval | Seleção | Não | One-time (`""`), Monthly (`month`), Yearly (`year`) |
+
+### Criar fatura
+
+Cria uma fatura em rascunho para um cliente. A fatura é criada com `collection_method` definido como `send_invoice` e `auto_advance` definido como `false`.
+
+| Campo | Tipo | Obrigatório | Descrição |
+|---|---|---|---|
+| customerId | Seleção (dinâmica, busca remota) | Sim | "Search customers" |
+| currency | Texto | Sim | Código de moeda de 3 letras; padrão `usd` |
+| amountDollars | Número | Não | "Amount (dollars)"; valor opcional de item de linha |
+| description | Área de texto | Não | Descrição da fatura |
+| dueDate | Data e hora | Não | Data de vencimento; padrão de 30 dias quando omitida |
+| metadataJson | Área de texto | Não | Metadados (objeto JSON) |
+
+### Finalizar fatura
+
+Finaliza uma fatura em rascunho.
+
+| Campo | Tipo | Obrigatório | Descrição |
+|---|---|---|---|
+| invoiceId | Seleção (dinâmica, busca remota) | Sim | "Search invoices"; precisa ser um id de fatura `in_` existente |
+
+### Enviar fatura
+
+Envia uma fatura finalizada.
+
+| Campo | Tipo | Obrigatório | Descrição |
+|---|---|---|---|
+| invoiceId | Seleção (dinâmica, busca remota) | Sim | "Search invoices"; precisa ser um id de fatura `in_` existente |
+
+<Info>
+Os valores de metadados são anexados ao objeto criado. Informe `metadataJson` como um objeto JSON, por exemplo `{"order_id":"123","source":"flow"}`.
+</Info>
+
+## Solução de problemas
+
+<Accordion title='O Stripe retorna "No such ..." ou nada é encontrado'>
+O modo da chave não corresponde aos dados que você procura. Uma chave de teste só enxerga objetos de teste, e uma chave live só enxerga objetos live. Confirme que o **Mode** corresponde ao prefixo da chave (`sk_test_` com Test, `sk_live_` com Live) e que o objeto existe nesse modo.
+</Accordion>
+
+<Accordion title="A conexão falha com uma API key inválida">
+A chave está digitada errada ou incompleta. Abra Developers > API keys no Stripe Dashboard, gere a chave secreta de novo se precisar e cole o valor `sk_` completo, incluindo o prefixo. A conexão é validada na sua conta, então uma chave inválida é rejeitada no momento da conexão.
+</Accordion>
+
+<Accordion title="Um filtro de status não retorna resultados">
+Para cobranças, payment intents e disputas, o filtro de status é aplicado no cliente depois que as linhas são buscadas. Se as linhas que correspondem ficam fora da página atual, aumente o **limit** para buscar mais linhas antes de filtrar.
+</Accordion>
+
+<Accordion title="Criar preço é rejeitado">
+Criar preço exige um produto existente. Selecione um produto em **productId** e informe o valor unitário em dólares; o valor é convertido para centavos. Informe um código de moeda válido de 3 letras.
+</Accordion>
+
+<Accordion title="Finalizar ou enviar fatura falha">
+As duas ações precisam de um id de fatura existente (`in_`). Selecione a fatura em **invoiceId** e confirme que ela está em um estado que permite a ação. Finalize o rascunho antes de enviá-lo.
+</Accordion>

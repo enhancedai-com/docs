@@ -1,0 +1,191 @@
+---
+title: "Atualizar um agente"
+description: "PATCH /integrations/agents/:id — mude o nome de exibição do agente, substitua todo o conteúdo de nodes+edges ou as duas coisas."
+---
+
+<Badge>v1.3</Badge>
+
+Este endpoint permite mudar o nome de exibição do agente, substituir todo o conteúdo de nodes+edges ou as duas coisas, sem tocar na interface.
+
+| Método | Caminho |
+|--------|------|
+| `PATCH` | `/integrations/agents/:id` |
+
+## Quando usar
+
+- Renomear agentes em massa a partir de um CSV.
+- Enviar uma nova definição de flow que você gerou ou editou fora da plataforma.
+- Voltar para um JSON anterior que você exportou com [`GET /integrations/agents/:id`](/main-api/specific-features/pt-br/integrations-api/get-agent).
+
+## O que está no escopo
+
+Você **pode** atualizar:
+
+- **`name`** — o nome de exibição mostrado na interface.
+- **`content`** — o JSON completo do agente (`nodes` + `edges`).
+
+Você **não pode** usar este endpoint para:
+
+- Mover o agente para outra pasta ou space (use a interface).
+- Mudar o `type` do agente de `agent` para `chat` ou vice-versa (apague e crie de novo).
+- Ativar o controle de versão ou alterar só um node isolado (use o editor de flows na interface).
+
+<Warning>
+Quando `content` é enviado, a API faz uma **sincronização completa**: todo node e edge que não estiver no seu payload é removido. Se você só quer ajustar uma parte, faça `GET` primeiro, modifique em memória e depois envie tudo de volta com `PATCH`.
+</Warning>
+
+## Monte a requisição
+
+<Steps>
+  <Step title="Abra uma nova aba no Postman">
+    Clique em **+ New Tab** ou pressione `Ctrl/Cmd + T`.
+  </Step>
+  <Step title="Defina o método e a URL">
+    Defina o método como **PATCH** e cole:
+
+    ```text
+    {{baseUrl}}/integrations/agents/<flowId>
+    ```
+  </Step>
+  <Step title="Adicione os headers">
+    Na aba **Headers**:
+
+    | Key | Value |
+    |-----|-------|
+    | `api-key` | `{{apiKey}}` |
+    | `Content-Type` | `application/json` |
+  </Step>
+  <Step title="Adicione o corpo">
+    Na aba **Body**, escolha **raw** e selecione **JSON**. Cole um dos exemplos de corpo abaixo.
+  </Step>
+  <Step title="Envie">
+    Clique em **Send**.
+  </Step>
+</Steps>
+
+## Parâmetros de caminho
+
+<ParamField path="id" type="string (uuid)" required>
+  O UUID do agente.
+</ParamField>
+
+## Campos do corpo da requisição
+
+<ParamField body="name" type="string">
+  O novo nome de exibição.
+</ParamField>
+
+<ParamField body="content" type="object">
+  O JSON completo do agente — `{ nodes: [...], edges: [...] }`. Quando enviado, a API faz uma sincronização completa.
+
+  <Expandable title="content">
+    <ParamField body="nodes" type="object[]">
+      O array completo de nodes. O mesmo formato de `GET /integrations/agents/:id`.
+    </ParamField>
+    <ParamField body="edges" type="object[]">
+      O array completo de edges.
+    </ParamField>
+  </Expandable>
+</ParamField>
+
+<Warning>
+O corpo precisa conter **pelo menos um** entre `name` e `content`. Um corpo vazio retorna **422 Unprocessable Entity**.
+</Warning>
+
+## Exemplos de corpo
+
+<Tabs>
+  <Tab title="Só renomear">
+    ```json
+    {
+      "name": "Marketing Helper (v2)"
+    }
+    ```
+  </Tab>
+  <Tab title="Só substituir o conteúdo">
+    Sincronização completa de nodes e edges:
+
+    ```json
+    {
+      "content": {
+        "nodes": [
+          {
+            "id": "globalStarter_xxx",
+            "type": "globalStarter",
+            "data": { "label": "Start" },
+            "position": { "x": 0, "y": 0 },
+            "width": 100,
+            "height": 100
+          }
+        ],
+        "edges": []
+      }
+    }
+    ```
+  </Tab>
+  <Tab title="Os dois de uma vez">
+    ```json
+    {
+      "name": "Marketing Helper (v2)",
+      "content": {
+        "nodes": [ /* ... */ ],
+        "edges": [ /* ... */ ]
+      }
+    }
+    ```
+  </Tab>
+</Tabs>
+
+## Exemplo de resposta
+
+O PATCH responde com o **mesmo formato de `GET /integrations/agents/:id`** — útil para encadear chamadas:
+
+```json
+{
+  "id": "flow-uuid-1",
+  "name": "Marketing Helper (v2)",
+  "type": "agent",
+  "spaceId": "space-uuid-123",
+  "folderId": "1a2b3c4d-aaaa-bbbb-cccc-ddddeeeeffff",
+  "documentation": "## Flow name\nMarketing Helper (v2)\n\n## Purpose\nDrafts campaign copy from a product brief.\n",
+  "content": {
+    "nodes": [ /* ... */ ],
+    "edges": []
+  }
+}
+```
+
+<Note>
+`documentation` é o [documento companheiro](/main-api/specific-features/pt-br/integrations-api/companion-docs) do agente, devolvido por conveniência. Aqui ele é só leitura — enviá-lo no corpo do `PATCH` não faz nada. Para alterá-lo, use `PUT /integrations/agents/:id/documentation`.
+</Note>
+
+## Fluxo de ciclo completo
+
+Os dois endpoints se combinam bem. Um script típico de "editar um campo em massa em vários agentes" fica assim:
+
+```text
+for each agent in GET /integrations/agents:
+  full = GET /integrations/agents/{agent.id}
+  modify full.content.nodes (e.g. swap a model name)
+  PATCH /integrations/agents/{agent.id}  with { content: full.content }
+```
+
+<Tip>
+Como `GET` e `PATCH` usam exatamente o mesmo formato de `content`, você não precisa remapear nenhum campo entre as chamadas.
+</Tip>
+
+## Erros
+
+| Status | Causa |
+|--------|-------|
+| `401 Unauthorized` | API key inválida ou ausente. |
+| `404 Not Found` | O `flowId` não existe ou você não tem acesso. |
+| `422 Unprocessable Entity` | O corpo está vazio (sem `name` e sem `content`), ou `content` está malformado (IDs de node ausentes, nomes de handle errados etc.). |
+
+Para a referência completa de erros, veja [erros e dicas](/main-api/specific-features/pt-br/integrations-api/errors-and-tips).
+
+## Próximo passo
+
+<Card title="Erros e dicas" icon="life-buoy" href="/main-api/specific-features/pt-br/integrations-api/errors-and-tips">
+  Erros HTTP comuns, solução de problemas, perguntas frequentes e onde buscar mais ajuda.
+</Card>

@@ -1,0 +1,118 @@
+---
+title: "FluxPrompt para Slack"
+description: "Instale o FluxPrompt no seu workspace do Slack para ler canais e postar atualizações geradas por IA a partir dos seus workflows."
+---
+
+O FluxPrompt é uma plataforma no-code de workflows de IA. Você monta um workflow em um canvas visual — fontes de dados, modelos de IA e apps de negócio ligados entre si — e o FluxPrompt o executa sob demanda, em um agendamento ou a partir de uma chamada de API.
+
+Este app conecta o seu workspace do Slack a esses workflows: ele lê os canais para os quais você o convida e posta os resultados de volta onde a sua equipe já trabalha.
+
+<CardGroup cols={2}>
+  <Card title="Add to Slack" icon="slack" href="https://api.fluxprompt.ai/integrations/slack/install/direct">
+    Comece a instalação e escolha o workspace a conectar.
+  </Card>
+  <Card title="Abrir o FluxPrompt" icon="arrow-up-right-from-square" href="https://app.fluxprompt.ai">
+    Entre para montar o workflow que posta no Slack.
+  </Card>
+</CardGroup>
+
+## O que você pode fazer no Slack
+
+| No Slack | O que o FluxPrompt faz |
+|---|---|
+| Ler um canal | Puxa mensagens e respostas de threads de qualquer canal para o qual o app foi convidado e as usa como entrada do workflow |
+| Listar canais, membros e arquivos | Preenche os seletores e permite que um workflow processe um anexo postado no Slack |
+| Postar uma mensagem | Envia o resultado do workflow para um canal ou como resposta em uma thread, em texto simples ou Block Kit |
+| Agendar uma mensagem | Publica um resultado no horário que você escolher |
+| Atualizar ou apagar uma mensagem | Mantém uma mensagem de status atualizada, ou remove uma que o app postou |
+| Enviar um arquivo | Entrega um relatório, PDF ou imagem em um canal |
+| Definir o tópico de um canal | Reflete um estado em tempo real, como quem está de plantão ou o status do pipeline |
+| Adicionar uma reação | Marca uma mensagem como processada ou aprovada pelo workflow |
+
+Usos comuns:
+
+- Resumir um canal de suporte toda manhã e postar o resumo no canal da equipe.
+- Transformar a mensagem de um cliente em um ticket estruturado no seu CRM e depois responder na thread.
+- Postar em um agendamento notas de versão, relatórios de plantão ou atualizações de KPIs geradas por IA.
+- Passar uma thread do Slack por um agente de IA que redige uma resposta para uma pessoa aprovar.
+
+## Antes de começar
+
+<Info>
+Você precisa de uma conta no FluxPrompt e de permissão para instalar apps no seu workspace do Slack.
+</Info>
+
+## Instalação
+
+<Steps>
+<Step title="Comece a instalação">
+Clique em **Add to Slack** acima, ou abra **Settings → Integrations** no FluxPrompt e clique em **Connect** no card do Slack.
+</Step>
+<Step title="Aprove as permissões">
+O Slack mostra a tela de consentimento. Escolha o workspace a conectar e aprove as permissões solicitadas. Você volta para o FluxPrompt.
+</Step>
+<Step title="Confirme a conexão">
+O card do Slack mostra **Connected**. Essa é a confirmação de que a instalação terminou — não é preciso configurar mais nada no Slack.
+
+<Frame caption="Settings → Integrations, com o Slack conectado">
+  <img src="/images/integrations/slack/integrations-catalog.png" alt="O catálogo de integrações do FluxPrompt com o card do Slack mostrando uma conexão ativa" />
+</Frame>
+
+<Frame caption="A conexão do Slack, pronta para uso em qualquer workflow">
+  <img src="/images/integrations/slack/slack-connection.png" alt="A tela de detalhes da integração com o Slack no FluxPrompt mostrando um workspace conectado" />
+</Frame>
+</Step>
+<Step title="Convide o app para um canal">
+No Slack, rode `/invite @FluxPrompt` em cada canal que o app deve ler ou em que deve postar. O Slack só deixa um app ver os canais para os quais ele foi convidado; sem este passo, ler o histórico ou postar retorna um erro claro de "adicione o app a este canal".
+</Step>
+<Step title="Use o Slack em um workflow">
+No FluxPrompt, adicione um nó do Slack a um workflow, escolha **Read messages** ou **Post message** e selecione o canal na lista. Ligue o nó ao resto do workflow e execute.
+
+<Frame caption="Uma etapa do Slack em um workflow: escolha a conexão, o modo e o canal">
+  <img src="/images/integrations/slack/slack-node-in-flow.png" alt="Um nó do Slack no canvas do FluxPrompt, configurado para puxar mensagens de um canal" />
+</Frame>
+</Step>
+</Steps>
+
+## O que o FluxPrompt acessa, e por quê
+
+Toda leitura e escrita no Slack é uma etapa que você adicionou e configurou. O app não faz polling em segundo plano e nunca posta por conta própria.
+
+| Permissão | Por que é necessária |
+|---|---|
+| Enviar mensagens | Postar, atualizar, apagar e agendar as mensagens que o seu workflow produz |
+| Ler o histórico de canais públicos e privados | Só para o canal para o qual aponta uma etapa de Read messages, para que o workflow use essas mensagens como entrada |
+| Ver canais e membros | Preencher os seletores de canal e de usuário, e resolver IDs de usuário em nomes |
+| Gerenciar tópicos de canal | Só para a etapa Set topic |
+| Adicionar reações e ver emojis | Só para a etapa Add reaction, e para listar os shortcodes de emoji válidos |
+| Ver e enviar arquivos | Listar os arquivos de um canal selecionado e enviar a saída do workflow |
+
+O FluxPrompt não consegue ler canais para os quais não foi convidado e não pede nenhuma permissão de nível admin no Slack.
+
+## Seus dados
+
+- O conteúdo do Slack que um workflow lê ou posta fica nos logs de execução do FluxPrompt para diagnóstico e é apagado depois de cerca de 30 dias. Não há arquivo de mensagens, índice de busca nem recurso de exportação.
+- Os tokens de acesso do Slack são criptografados antes de serem armazenados, nunca são retornados em nenhuma resposta de API e nunca são exibidos para usuários finais.
+- Os dados do Slack nunca são usados para treinar modelos de IA. Quando um workflow envia conteúdo do Slack para um modelo de IA, ele vai para o provedor que você selecionou naquela etapa, pela API desse provedor.
+- A saída de IA pode ser imprecisa — revise o conteúdo gerado por IA antes de tratá-lo como final.
+
+Veja [Como o FluxPrompt trata os seus dados](https://help.enhanced.ai/en/articles/13909637-how-fluxprompt-handles-your-data) para a descrição completa do que é enviado para qual provedor.
+
+## Desinstalação
+
+<Steps>
+<Step title="Desconecte no FluxPrompt">
+Abra **Settings → Integrations → Slack** e clique em **Disconnect**. O token armazenado é apagado na hora.
+</Step>
+<Step title="Ou remova o app no Slack">
+No Slack, abra **Settings & administration → Manage apps → FluxPrompt** e remova o app. O Slack revoga o token e o FluxPrompt apaga automaticamente as credenciais armazenadas do workspace.
+</Step>
+</Steps>
+
+Depois de qualquer uma das duas ações, as etapas de workflow que usam o Slack deixam de rodar e informam que o Slack não está conectado.
+
+## Suporte
+
+Dúvidas, problemas ou uma permissão que você queira que seja explicada: [Central de Ajuda do FluxPrompt](https://help.enhanced.ai/) ou `contact@enhanced.ai`. Respondemos em até dois dias úteis.
+
+Para a referência completa, campo a campo, de cada objeto de pull e ação de push do Slack, veja a [referência da integração com o Slack](/main-api/specific-features/pt-br/integrations/slack).

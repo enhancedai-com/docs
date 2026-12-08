@@ -1,0 +1,149 @@
+---
+title: "Como funciona"
+description: "Como uma requisição da Completions API percorre o FluxPrompt — do seu modelo e mensagens até uma resposta ou stream no formato da OpenAI ou da Anthropic — e como funciona a cobrança de tokens."
+---
+
+A Completions API recebe uma requisição mínima e a transforma em uma resposta pronta. Você envia um `model` e alguns campos; o FluxPrompt resolve o provedor, preenche os padrões de que o modelo precisa, executa e devolve o resultado. Esta página explica o que acontece entre a sua requisição e a resposta, e como cada requisição é cobrada.
+
+## Como uma requisição flui
+
+Você envia uma requisição com um id de `model` e alguns campos (como `messages` e um `max_tokens` opcional) para `/v1/chat/completions` (formato OpenAI) ou `/v1/messages` (formato Anthropic). O FluxPrompt resolve o provedor certo a partir do id do modelo, valida a requisição, preenche os parâmetros ausentes a partir dos metadados do modelo, encaminha a requisição para o provedor do modelo selecionado e devolve uma resposta no mesmo formato que você usou. Quando você define `stream: true`, o mesmo caminho devolve a saída em streaming conforme ela é gerada.
+
+<Info>
+`/v1/messages` é uma camada de tradução sobre o mesmo pipeline de `/v1/chat/completions`. O FluxPrompt converte a requisição de Messages em uma requisição de chat completion, então a validação, o controle de acesso aos modelos, o tratamento de imagens, a cobrança e os logs se comportam igual nos dois endpoints.
+</Info>
+
+### Sem streaming
+
+Com `stream: false` (o padrão), você recebe uma única resposta JSON quando o modelo termina.
+
+```mermaid
+sequenceDiagram
+    participant Client
+    participant API as FluxPrompt API
+    participant Provider as Model provider
+
+    Client->>API: POST /v1/chat/completions (model + messages)
+    Note over API: Resolve provider from model id
+    Note over API: Pre-flight checks and defaults (e.g. max_tokens)
+    Note over API: Pre-flight credit check
+    API->>Provider: Run the selected model
+    Provider-->>API: Generated text, tool calls + token usage
+    Note over API: Record usage and bill tokens
+    API-->>Client: 200 — chat.completion JSON (with usage)
+```
+
+### Com streaming
+
+Com `stream: true`, a resposta é devolvida como server-sent events. Em `/v1/chat/completions`, você recebe uma série de eventos `chat.completion.chunk`, um chunk final com `usage` e, por fim, uma linha literal `data: [DONE]`. Em `/v1/messages`, você recebe a sequência de eventos da Anthropic, de `message_start` a `message_stop`. Veja [Streaming](/main-api/specific-features/pt-br/completions-api/chat-completions#streaming) e [Messages](/main-api/specific-features/pt-br/completions-api/messages#streaming).
+
+```mermaid
+sequenceDiagram
+    participant Client
+    participant API as FluxPrompt API
+    participant Provider as Model provider
+
+    Client->>API: POST /v1/chat/completions (stream: true)
+    Note over API: Resolve provider, validate, credit check
+    API->>Provider: Run the selected model
+    loop While generating
+        Provider-->>API: Output slice
+        API-->>Client: data: chat.completion.chunk (delta)
+    end
+    Provider-->>API: Final token usage
+    API-->>Client: data: final chunk (finish_reason + usage)
+    API-->>Client: data: [DONE]
+    Note over API: Record usage and bill tokens
+```
+
+O stream abre quando chega a primeira saída, ou depois de 10 segundos se o modelo ainda não tiver produzido nada. Enquanto o stream está aberto, o FluxPrompt envia um keep-alive a cada 15 segundos para que proxies não fechem uma conexão ociosa. Uma requisição com streaming pode rodar por até 12 minutos.
+
+<Note>
+As verificações prévias rodam antes de o stream abrir. Se uma delas falhar, ou se o provedor falhar antes da primeira saída, você recebe um erro JSON comum com o status HTTP correspondente, em vez de um stream aberto pela metade. Se uma falha acontecer depois de o stream abrir, o erro chega como um evento final no stream.
+</Note>
+
+## Verificações prévias
+
+Antes de chamar o modelo, o FluxPrompt verifica a requisição nesta ordem. A primeira verificação que falhar encerra a requisição, e nada é cobrado.
+
+| Verificação | Falha |
+| --- | --- |
+| O corpo é válido: campos obrigatórios, tipos e [limites](/main-api/specific-features/pt-br/completions-api/chat-completions#limites) | `400 invalid_request_error` |
+| O modelo existe e está ativo, e não está obsoleto, a menos que você tenha optado pela substituição | `400 model_not_found`, `400 model_deprecated` |
+| O provedor do modelo é suportado por esta API | `400 unsupported_provider` |
+| O modelo aceita imagens, quando a requisição tem imagens | `400 model_not_vision_capable` |
+| O modelo suporta chamada de ferramentas, quando a requisição tem ferramentas | `400 model_not_tool_capable`, `400 invalid_tool_choice` |
+| Os marcadores de cache são válidos | `400 cache_ttl_not_supported`, `400 too_many_cache_markers` |
+| As opções do provedor não alteram o preço | `400 unsupported_provider_option` |
+| O modelo está habilitado para a sua empresa | `403 model_not_enabled` |
+| A conta tem uma assinatura ativa e créditos | `402 insufficient_quota` |
+
+Para a lista completa de erros, veja a [tabela de erros de Chat completions](/main-api/specific-features/pt-br/completions-api/chat-completions#erros).
+
+## Requisições grandes
+
+O FluxPrompt mantém conversas longas longe dos limites de tamanho do caminho de execução. Quando as mensagens de uma requisição passam de 256 KB, o FluxPrompt as armazena temporariamente no S3 e entrega ao executor do modelo um link assinado de curta duração, em vez do payload completo. Imagens base64 inline são tratadas do mesmo jeito. O FluxPrompt apaga esses objetos temporários quando a chamada termina.
+
+## Cobrança
+
+As requisições são cobradas em tokens (flux). Cada requisição é medida em duas partes — tokens de **entrada** (o seu prompt) e tokens de **saída** (a resposta do modelo) — e precificada de acordo com o modelo que você chama.
+
+### O que é cobrado
+
+<Steps>
+  <Step title="Tokens de entrada e de saída">
+    Toda requisição é cobrada pelos tokens que usa, divididos em entrada e saída. Cada modelo tem o seu próprio preço, então o custo depende de qual modelo você chama e de quanto texto entra e sai.
+  </Step>
+  <Step title="Uso por requisição">
+    As contagens de tokens de cada requisição são devolvidas no objeto `usage` da resposta e registradas na sua conta, então o uso é rastreável por requisição. Quando o modelo usa cache de prompt, `usage` também informa os tokens de leitura e de escrita no cache. Veja [Cache de prompt](/main-api/specific-features/pt-br/completions-api/chat-completions#cache-de-prompt).
+  </Step>
+  <Step title="Cobrado depois que o modelo executa">
+    Os tokens são cobrados quando a requisição termina, com base no uso real informado pelo modelo.
+  </Step>
+</Steps>
+
+### Verificação prévia de créditos
+
+Antes de o modelo executar, o FluxPrompt verifica se a sua conta pode pagar pela requisição. Se a conta não tiver assinatura ativa nem créditos restantes, a requisição é rejeitada com `402 insufficient_quota` **antes** de o modelo ser chamado.
+
+<Check>
+Como a verificação de créditos acontece antes de o modelo executar, você nunca é cobrado por uma requisição que não rodou.
+</Check>
+
+### Streaming é cobrado do mesmo jeito
+
+Requisições com streaming são cobradas na mesma base de tokens de entrada e saída. A cobrança é aplicada **depois que o stream termina**, usando o uso de tokens oficial do chunk final. Não há cobrança dupla — uma requisição com streaming é cobrada exatamente uma vez.
+
+### Rastreabilidade
+
+O uso de tokens é registrado por requisição e vinculado à sua conta, então você pode conciliar o que foi cobrado com o `usage` devolvido em cada resposta. Admins da empresa também podem inspecionar cada requisição em [Logs de completions](/main-api/specific-features/pt-br/completions-api/completion-logs).
+
+<Info>
+O erro `402 insufficient_quota` é aplicado pela verificação prévia de créditos. É o mesmo erro documentado na tabela de erros de [Chat completions](/main-api/specific-features/pt-br/completions-api/chat-completions#erros). Em `/v1/messages`, a mesma condição devolve um `402` com o tipo de erro da Anthropic `billing_error`.
+</Info>
+
+## Comportamentos relacionados
+
+Alguns comportamentos de requisição valem a pena ter em mente ao ler o fluxo acima:
+
+| Comportamento | Resumo |
+| --- | --- |
+| Autenticação | `/v1/chat/completions` e `/v1/models` se autenticam com o header `api-key` (chave de usuário ou chave de space da empresa). `/v1/messages` também aceita `x-api-key` e bearer tokens. |
+| Resolução do provedor | O provedor (Anthropic, OpenAI, Google Gemini, Groq, Perplexity, xAI, Moonshot, Mistral, TypeSafe ou Cloudflare Workers AI) é derivado do id em `model` — você nunca envia o nome de um provedor. |
+| Modelos obsoletos | `deprecated_model_behavior` controla se um modelo obsoleto gera erro ou é substituído de forma transparente. |
+| Compatibilidade com a OpenAI | Requisições e respostas em `/v1/chat/completions` são iguais às da OpenAI, então os SDKs da OpenAI funcionam trocando a URL base. |
+| Compatibilidade com a Anthropic | Requisições e respostas em `/v1/messages` são iguais às da Anthropic Messages API, então os SDKs da Anthropic e o Claude Code funcionam trocando a URL base. |
+
+## Próximos passos
+
+<CardGroup cols={2}>
+  <Card title="Visão geral da Completions API" icon="compass" href="/main-api/specific-features/pt-br/completions-api/overview">
+    Quais são os endpoints, os provedores que eles suportam e como funciona a autenticação.
+  </Card>
+  <Card title="Chat completions" icon="message-square" href="/main-api/specific-features/pt-br/completions-api/chat-completions">
+    Parâmetros completos da requisição, formato da resposta, detalhes do streaming e a tabela de erros.
+  </Card>
+  <Card title="Messages" icon="messages-square" href="/main-api/specific-features/pt-br/completions-api/messages">
+    Os endpoints compatíveis com a Anthropic.
+  </Card>
+</CardGroup>

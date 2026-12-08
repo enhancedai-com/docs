@@ -1,0 +1,140 @@
+---
+title: "Obter o JSON completo de um agente"
+description: "GET /integrations/agents/:id — busque o JSON completo do agente, com nodes e edges, pronto para inspecionar, comparar, guardar como backup ou fazer o ciclo completo com o PATCH."
+---
+
+<Badge>v1.3</Badge>
+
+Às vezes você quer **inspecionar** um agente — ver exatamente quais nodes e edges ele contém, guardar um backup ou carregá-lo em uma ferramenta de comparação antes de mudar qualquer coisa. Este endpoint retorna o JSON completo do agente.
+
+| Método | Caminho |
+|--------|------|
+| `GET` | `/integrations/agents/:id` |
+
+## Quando usar
+
+- Você quer um retrato do agente antes de editá-lo a partir de um script.
+- Você está migrando a lógica de um agente para um agente novo e precisa dos `nodes`/`edges` dele como ponto de partida.
+- Você está auditando o que um agente realmente faz, fora do editor visual.
+- Você quer usar `GET → modificar → PATCH` como um fluxo de ciclo completo.
+
+## Monte a requisição
+
+<Steps>
+  <Step title="Abra uma nova aba no Postman">
+    Clique em **+ New Tab** ou pressione `Ctrl/Cmd + T`.
+  </Step>
+  <Step title="Defina o método e a URL">
+    Defina o método como **GET** e cole:
+
+    ```text
+    {{baseUrl}}/integrations/agents/<flowId>
+    ```
+
+    Substitua `<flowId>` pelo `id` do agente (da resposta de [listar agentes](/main-api/specific-features/pt-br/integrations-api/list-agents)).
+  </Step>
+  <Step title="Adicione o header da API key">
+    Na aba **Headers**:
+
+    | Key | Value |
+    |-----|-------|
+    | `api-key` | `{{apiKey}}` |
+  </Step>
+  <Step title="Envie">
+    Clique em **Send**.
+  </Step>
+</Steps>
+
+## Parâmetros de caminho
+
+<ParamField path="id" type="string (uuid)" required>
+  O UUID do agente. O mesmo valor de `flowId` na interface do Flow Global Node e de `id` na resposta de [listar agentes](/main-api/specific-features/pt-br/integrations-api/list-agents).
+</ParamField>
+
+## Exemplo de resposta
+
+```json
+{
+  "id": "flow-uuid-1",
+  "name": "Marketing Helper",
+  "type": "agent",
+  "spaceId": "space-uuid-123",
+  "folderId": "1a2b3c4d-aaaa-bbbb-cccc-ddddeeeeffff",
+  "documentation": "## Flow name\nMarketing Helper\n\n## Purpose\nDrafts campaign copy from a product brief.\n",
+  "content": {
+    "nodes": [
+      {
+        "id": "globalStarter_xxx",
+        "type": "globalStarter",
+        "data": { "label": "Start" },
+        "position": { "x": 0, "y": 0 },
+        "width": 100,
+        "height": 100
+      }
+    ],
+    "edges": []
+  }
+}
+```
+
+## Campos da resposta
+
+<ResponseField name="id" type="string (uuid)">
+  O UUID do agente.
+</ResponseField>
+
+<ResponseField name="name" type="string">
+  O nome de exibição atual.
+</ResponseField>
+
+<ResponseField name="type" type="string">
+  `"agent"` ou `"chat"`. O valor `"chat"` é detectado quando o flow tem um nó de entrada de chatbot configurado.
+</ResponseField>
+
+<ResponseField name="spaceId" type="string (uuid) | null">
+  O space em que o agente fica. **`null` para pastas privadas.**
+</ResponseField>
+
+<ResponseField name="folderId" type="string (uuid)">
+  O UUID da pasta.
+</ResponseField>
+
+<ResponseField name="documentation" type="string | null">
+  O **documento companheiro** do agente, em markdown — byte a byte o mesmo conteúdo que [`GET /integrations/agents/:id/documentation`](/main-api/specific-features/pt-br/integrations-api/companion-docs) retorna. `null` quando o agente ainda não tem documento.
+
+  Uma parte é escrita pela plataforma e mantida atualizada automaticamente (ids, status de execução, entradas, saídas, credenciais); o resto é texto que a sua equipe ou um assistente escreve. Para alterá-lo, use `PUT .../documentation` — aqui ele é só leitura, e o `PATCH /integrations/agents/:id` o ignora.
+</ResponseField>
+
+<ResponseField name="content" type="object">
+  O JSON completo do agente — o mesmo formato usado no corpo de `POST /integrations/agents`.
+
+  <Expandable title="content">
+    <ResponseField name="nodes" type="object[]">
+      O array completo de nodes. Cada node tem `id`, `type`, `data`, `position`, `width` e `height`.
+    </ResponseField>
+    <ResponseField name="edges" type="object[]">
+      O array completo de edges — as conexões entre os nodes.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+## Pronto para o ciclo completo
+
+<Info>
+O formato da resposta espelha o corpo de `POST /integrations/agents` e é exatamente o que `PATCH /integrations/agents/:id` aceita em `content`. Então você pode fazer `GET → ajustar → PATCH` sem remapear campos.
+</Info>
+
+## Erros
+
+| Status | Causa |
+|--------|-------|
+| `401 Unauthorized` | API key inválida ou ausente. |
+| `404 Not Found` | O `flowId` não existe ou você não tem acesso a ele. |
+
+Para a referência completa de erros, veja [erros e dicas](/main-api/specific-features/pt-br/integrations-api/errors-and-tips).
+
+## Próximo passo
+
+<Card title="Atualizar um agente" icon="pencil" href="/main-api/specific-features/pt-br/integrations-api/update-agent">
+  Renomeie um agente, substitua o conteúdo dele ou as duas coisas — em ciclo completo com este endpoint.
+</Card>

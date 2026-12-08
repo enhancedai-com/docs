@@ -1,0 +1,624 @@
+---
+title: "Chat completions"
+description: "POST /v1/chat/completions — endpoint de completion compatível com a OpenAI. Envie um modelo e mensagens; o FluxPrompt resolve o provedor, preenche os padrões e devolve a resposta. Suporta imagens, chamada de ferramentas, cache de prompt e streaming."
+---
+
+Envie uma requisição de chat completion para qualquer modelo que o FluxPrompt suporta. O provedor é resolvido a partir do id em `model`, os parâmetros ausentes são preenchidos automaticamente, e a resposta volta no formato `chat.completion` da OpenAI.
+
+| Método | Caminho |
+| --- | --- |
+| `POST` | `/v1/chat/completions` |
+
+<Tip>
+Para usar o formato Messages da Anthropic, veja [Messages](/main-api/specific-features/pt-br/completions-api/messages).
+</Tip>
+
+## Requisição
+
+### Cabeçalhos
+
+```http
+api-key: <your-api-key>
+content-type: application/json
+```
+
+Opcionalmente, envie `x-session-id` (ou `x-claude-code-session-id`) para dar ao FluxPrompt um identificador de sessão estável para o cache de prompt. Veja [Cache de prompt](#cache-de-prompt).
+
+### Corpo
+
+| Campo | Tipo | Obrigatório | Observações |
+| --- | --- | --- | --- |
+| `model` | string | sim | O id do modelo. O provedor é resolvido internamente a partir dele — você nunca envia o nome de um provedor. |
+| `messages` | array | sim | Formato de chat da OpenAI, de 1 a 10.000 itens. Veja [Mensagens](#mensagens). |
+| `max_tokens` | integer | não | O padrão é o máximo de tokens de saída do modelo. Uma requisição sem streaming é limitada a 16.384 tokens. |
+| `max_completion_tokens` | integer | não | Alias de `max_tokens`. Se você enviar os dois, `max_tokens` prevalece. |
+| `temperature` | number | não | De 0 a 2. Repassado quando o provedor suporta; ignorado caso contrário. |
+| `top_p` | number | não | De 0 a 1. Repassado quando o provedor suporta; ignorado caso contrário. |
+| `stop` | array of strings | não | Até 4 sequências de no máximo 100 caracteres cada. Repassado quando o provedor suporta; ignorado caso contrário. |
+| `seed` | integer | não | Repassado quando o provedor suporta; ignorado caso contrário. |
+| `presence_penalty` | number | não | De -2 a 2. Repassado quando o provedor suporta; ignorado caso contrário. |
+| `frequency_penalty` | number | não | De -2 a 2. Repassado quando o provedor suporta; ignorado caso contrário. |
+| `stream` | boolean | não | O padrão é `false`. Defina como `true` para receber um stream de server-sent events — veja [Streaming](#streaming). |
+| `stream_options` | object | não | `{ "include_usage": true }` envia o uso em um chunk final próprio. Veja [Streaming](#streaming). |
+| `tools` | array | não | Até 128 ferramentas de função. Veja [Chamada de ferramentas](#chamada-de-ferramentas). |
+| `tool_choice` | string \| object | não | `auto`, `none`, `required` ou uma função nomeada. Veja [Chamada de ferramentas](#chamada-de-ferramentas). |
+| `parallel_tool_calls` | boolean | não | Se o modelo pode chamar várias ferramentas em um mesmo turno. |
+| `cache_control` | object | não | Um marcador de cache de prompt. Veja [Cache de prompt](#cache-de-prompt). |
+| `prompt_cache_key` | string | não | Uma chave de afinidade de cache de no máximo 256 caracteres. Veja [Cache de prompt](#cache-de-prompt). |
+| `prompt_cache_retention` | string | não | `in_memory` ou `24h`. Veja [Cache de prompt](#cache-de-prompt). |
+| `session_id` | string | não | Um identificador de sessão de no máximo 256 caracteres, usado para afinidade de cache. |
+| `deprecated_model_behavior` | string | não | Extensão do FluxPrompt. `"error"` (padrão) ou `"substitute"`. Veja [Modelos obsoletos](#modelos-obsoletos). |
+| _parâmetros do provedor_ | any | não | Qualquer outro campo de nível superior (por exemplo `thinking`, `reasoning_effort`, `thinkingConfig`) é repassado ao provedor resolvido. Use **os nomes e o formato oficiais dos parâmetros de cada provedor** — o FluxPrompt os traduz internamente para o motor. Veja [Parâmetros avançados do provedor](#parâmetros-avançados-do-provedor). |
+
+<Note>
+Parâmetros opcionais que o provedor subjacente não suporta são aceitos e ignorados, em vez de rejeitados, como faz um gateway.
+</Note>
+
+### Mensagens
+
+Cada item de `messages` tem um `role` e um `content`.
+
+| Campo | Tipo | Observações |
+| --- | --- | --- |
+| `role` | string | `system`, `developer`, `user`, `assistant` ou `tool`. `developer` se comporta como `system`. |
+| `content` | string \| array \| null | Uma string de no máximo 4.000.000 caracteres, ou um array de até 100 [partes de conteúdo](#partes-de-conteúdo). `null` só é permitido em mensagens `assistant`, por exemplo quando a mensagem carrega apenas chamadas de ferramenta. |
+| `tool_calls` | array | Só em mensagens de assistant. As chamadas de ferramenta que o modelo fez em um turno anterior. Veja [Chamada de ferramentas](#chamada-de-ferramentas). |
+| `tool_call_id` | string | Só em mensagens de tool. O id da chamada de ferramenta que esta mensagem responde. |
+| `cache_control` | object | Marcador de cache opcional para a mensagem. Veja [Cache de prompt](#cache-de-prompt). |
+
+### Partes de conteúdo
+
+Em vez de uma string, `content` pode ser um array de partes. Dois tipos de parte são suportados: `text` e `image_url`.
+
+| Parte | Formato | Observações |
+| --- | --- | --- |
+| Texto | `{ "type": "text", "text": "..." }` | O `text` tem no máximo 4.000.000 caracteres. |
+| Imagem | `{ "type": "image_url", "image_url": { "url": "...", "detail": "auto" } }` | `detail` é opcional: `auto`, `low` ou `high`. |
+
+Cada parte também pode carregar um marcador `cache_control`.
+
+```json Text and image
+{
+  "model": "claude-sonnet-4-6",
+  "messages": [
+    {
+      "role": "user",
+      "content": [
+        { "type": "text", "text": "What is in this picture?" },
+        {
+          "type": "image_url",
+          "image_url": { "url": "https://example.com/photo.jpg", "detail": "auto" }
+        }
+      ]
+    }
+  ]
+}
+```
+
+Regras para imagens:
+
+- Imagens só são permitidas em mensagens `user`.
+- A URL precisa ser `https`, ou uma data URL base64 como `data:image/png;base64,...`. Imagens inline podem ser `image/png`, `image/jpeg`, `image/gif`, `image/webp`, `image/heic` ou `image/heif`, com no máximo 20 MB.
+- O modelo precisa aceitar imagens. Caso contrário, a requisição falha com `400 model_not_vision_capable`.
+- Uma URL que quebra essas regras falha com `400 invalid_image_url`.
+
+Em mensagens `system`, `developer`, `assistant` e `tool`, o FluxPrompt junta as partes de texto com quebras de linha e as usa como uma única string.
+
+### Chamada de ferramentas
+
+Envie `tools` para deixar o modelo chamar as suas funções. O modelo precisa suportar chamada de ferramentas; caso contrário, a requisição falha com `400 model_not_tool_capable`.
+
+<Steps>
+  <Step title="Descreva as suas ferramentas">
+    Adicione até 128 ferramentas em `tools`. Cada ferramenta é `{ "type": "function", "function": { "name", "description", "parameters" } }`. O `name` segue `^[a-zA-Z0-9_-]{1,64}$`, a `description` tem no máximo 100.000 caracteres, e `parameters` é um objeto JSON Schema. Você também pode definir `strict` na função.
+  </Step>
+  <Step title="Escolha como o modelo as usa">
+    Defina `tool_choice` como `auto` (o modelo decide), `none` (nenhuma chamada de ferramenta), `required` (o modelo precisa chamar uma ferramenta) ou `{ "type": "function", "function": { "name": "get_weather" } }` para forçar uma ferramenta. Uma ferramenta nomeada precisa existir em `tools`, ou a requisição falha com `400 invalid_tool_choice`.
+  </Step>
+  <Step title="Leia as chamadas de ferramenta">
+    Quando o modelo chama ferramentas, a `message` da resposta tem um array `tool_calls` e `finish_reason` é `tool_calls`. Se o modelo não produziu texto, `content` é `null`.
+  </Step>
+  <Step title="Envie os resultados de volta">
+    Acrescente a mensagem do assistant com os seus `tool_calls`, depois uma mensagem `tool` por chamada com o `tool_call_id` correspondente, e envie a conversa de novo.
+  </Step>
+</Steps>
+
+```bash Tool call request (cURL)
+curl -X POST "https://api.fluxprompt.ai/v1/chat/completions" \
+  -H "api-key: <your-api-key>" \
+  -H "content-type: application/json" \
+  -d '{
+    "model": "claude-sonnet-4-6",
+    "messages": [
+      { "role": "user", "content": "What is the weather in Lisbon?" }
+    ],
+    "tools": [
+      {
+        "type": "function",
+        "function": {
+          "name": "get_weather",
+          "description": "Get the current weather for a city.",
+          "parameters": {
+            "type": "object",
+            "properties": { "city": { "type": "string" } },
+            "required": ["city"]
+          }
+        }
+      }
+    ],
+    "tool_choice": "auto"
+  }'
+```
+
+```json Response with a tool call
+{
+  "id": "cmpl-1718600000123",
+  "object": "chat.completion",
+  "created": 1718600000,
+  "model": "claude-sonnet-4-6",
+  "provider": "anthropic",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": null,
+        "tool_calls": [
+          {
+            "id": "toolu_01A09q90qw90lq917835lq9",
+            "type": "function",
+            "function": { "name": "get_weather", "arguments": "{\"city\":\"Lisbon\"}" }
+          }
+        ]
+      },
+      "finish_reason": "tool_calls"
+    }
+  ],
+  "usage": { "prompt_tokens": 82, "completion_tokens": 21, "total_tokens": 103 }
+}
+```
+
+```json Follow-up with the tool result
+{
+  "model": "claude-sonnet-4-6",
+  "messages": [
+    { "role": "user", "content": "What is the weather in Lisbon?" },
+    {
+      "role": "assistant",
+      "content": null,
+      "tool_calls": [
+        {
+          "id": "toolu_01A09q90qw90lq917835lq9",
+          "type": "function",
+          "function": { "name": "get_weather", "arguments": "{\"city\":\"Lisbon\"}" }
+        }
+      ]
+    },
+    {
+      "role": "tool",
+      "tool_call_id": "toolu_01A09q90qw90lq917835lq9",
+      "content": "22 degrees Celsius and sunny"
+    }
+  ],
+  "tools": [
+    {
+      "type": "function",
+      "function": {
+        "name": "get_weather",
+        "description": "Get the current weather for a city.",
+        "parameters": {
+          "type": "object",
+          "properties": { "city": { "type": "string" } },
+          "required": ["city"]
+        }
+      }
+    }
+  ]
+}
+```
+
+Regras para mensagens de ferramenta:
+
+- Uma mensagem `tool` precisa de um `tool_call_id` que corresponda a uma chamada de ferramenta em uma mensagem `assistant` anterior. Caso contrário, a requisição falha com `400 invalid_tool_message`.
+- `tool_calls` só são permitidos em mensagens `assistant`, e o `arguments` de cada chamada é uma string JSON de no máximo 1.000.000 caracteres.
+- Uma resposta que contém chamadas de ferramenta sempre tem `finish_reason: "tool_calls"`, mesmo quando você forçou uma ferramenta nomeada.
+
+### Cache de prompt
+
+O cache de prompt permite que um provedor reaproveite, entre requisições, o início já processado de um prompt longo. O FluxPrompt repassa os seus marcadores de cache e um identificador de sessão, e informa o uso do cache na resposta. O campo `supports_prompt_caching` de [Listar modelos](/main-api/specific-features/pt-br/completions-api/list-models) mostra quais modelos rodam em um provedor que suporta cache.
+
+**Marcadores de cache.** Adicione `"cache_control": { "type": "ephemeral" }` para marcar um ponto de quebra do cache. Você pode defini-lo no nível superior da requisição, em uma mensagem, em uma parte de conteúdo ou em uma ferramenta.
+
+- `type` precisa ser `ephemeral`.
+- `ttl` é opcional. Use `"5m"` ou omita. `"1h"` é rejeitado com `400 cache_ttl_not_supported`.
+- Os modelos da Anthropic aceitam no máximo quatro marcadores de cache por requisição. Mais de quatro devolve `400 too_many_cache_markers`.
+
+**Afinidade de sessão.** O FluxPrompt repassa ao provedor uma chave de sessão de cache em cada requisição, para que requisições que compartilham uma chave possam compartilhar um cache. O FluxPrompt escolhe a chave nesta ordem:
+
+1. O campo `prompt_cache_key` do corpo.
+2. O campo `session_id` do corpo.
+3. O header de requisição `x-session-id` ou `x-claude-code-session-id`.
+4. Uma chave que o FluxPrompt deriva da sua conta, da primeira mensagem de sistema, da primeira mensagem do usuário e dos nomes das ferramentas.
+
+Defina `prompt_cache_retention` como `in_memory` ou `24h` para repassar ao provedor uma preferência de retenção do cache.
+
+**Uso do cache.** Quando o provedor informa atividade de cache, `usage` inclui estes campos:
+
+| Campo | Significado |
+| --- | --- |
+| `prompt_tokens_details.cached_tokens` | Tokens de entrada lidos do cache. |
+| `prompt_tokens_details.cache_write_tokens` | Tokens de entrada escritos no cache. |
+| `cache_read_input_tokens` | Mesmo valor de `cached_tokens`, na nomenclatura da Anthropic. |
+| `cache_creation_input_tokens` | Mesmo valor de `cache_write_tokens`, na nomenclatura da Anthropic. |
+| `cache_creation.ephemeral_5m_input_tokens` | Tokens de escrita no cache de 5 minutos. |
+| `cache_creation.ephemeral_1h_input_tokens` | Tokens de escrita no cache de 1 hora. |
+
+Neste endpoint, `prompt_tokens` inclui os tokens lidos do cache e os escritos no cache. A mesma atividade é registrada por requisição em [Logs de completions](/main-api/specific-features/pt-br/completions-api/completion-logs).
+
+```json Usage with cache activity
+{
+  "usage": {
+    "prompt_tokens": 12050,
+    "completion_tokens": 140,
+    "total_tokens": 12190,
+    "prompt_tokens_details": { "cached_tokens": 11800, "cache_write_tokens": 0 },
+    "cache_read_input_tokens": 11800,
+    "cache_creation_input_tokens": 0,
+    "cache_creation": { "ephemeral_5m_input_tokens": 0, "ephemeral_1h_input_tokens": 0 }
+  }
+}
+```
+
+### Limites
+
+| Limite | Valor | Erro |
+| --- | --- | --- |
+| Itens em `messages` | 10.000 | `400 invalid_request_error` |
+| Caracteres em um `content` do tipo string ou em uma parte de texto | 4.000.000 | `400 invalid_request_error` |
+| Partes em um array `content` | 100 | `400 invalid_request_error` |
+| Tamanho de imagem inline | 20 MB | `400 invalid_image_url` |
+| Ferramentas | 128 | `400 invalid_request_error` |
+| Chamadas de ferramenta por mensagem de assistant | 128 | `400 invalid_request_error` |
+| Parâmetros extras do provedor | 256.000 caracteres, com no máximo 6 níveis de aninhamento | `400 passthrough_too_large`, `400 passthrough_too_deep` |
+| Ferramentas, parâmetros e outros campos que não são mensagens | Cerca de 1,5 milhão de caracteres depois da serialização | `400 payload_too_large` |
+
+<Warning>
+**Limites de payload.** Os parâmetros extras do provedor são limitados a **256.000 caracteres** — requisições acima disso devolvem `400 passthrough_too_large`. Credenciais e chaves de transporte (por exemplo `api_key`, `base_url`, `headers`) são removidas por segurança e nunca repassadas.
+</Warning>
+
+**Requisições grandes.** Mensagens maiores que 256 KB são armazenadas temporariamente no S3 e passadas ao executor do modelo por um link assinado, para que sessões longas de agente caibam. Quando isso acontece, só a parte da requisição que não é mensagem conta para o limite de 1,5 milhão de caracteres. O FluxPrompt apaga os objetos temporários quando a chamada termina.
+
+### Parâmetros avançados do provedor
+
+Para ativar raciocínio / extended thinking, envie os parâmetros exatamente como documentados
+pelo **provedor que você está usando** — você não precisa conhecer os detalhes internos do FluxPrompt.
+O FluxPrompt os traduz para o motor e faz o roteamento de acordo com o modelo (por exemplo, nos
+modelos Claude 4.6+, que só suportam adaptive thinking, uma requisição com `budget_tokens` é
+convertida automaticamente para adaptive, em vez de ser rejeitada).
+
+| Provedor | Envie (nativo do provedor) |
+| --- | --- |
+| Anthropic (Claude) | `"thinking": { "type": "enabled", "budget_tokens": 4000 }` — nos modelos 4.6+, qualquer requisição de thinking roda como adaptive. |
+| OpenAI | `"reasoning_effort": "high"` |
+| Gemini | `"thinkingConfig": { "thinkingBudget": 4000, "includeThoughts": true }` |
+
+Quando o modelo produz raciocínio, ele volta em `choices[].message.reasoning_content`
+(e em `delta.reasoning_content` no streaming), com a contagem de tokens de raciocínio em
+`usage.completion_tokens_details`. Veja [Campos da resposta](#campos-da-resposta).
+
+<Warning>
+O FluxPrompt recusa opções do provedor que alteram o preço do provedor mas ainda não são cobradas. A requisição devolve `400 unsupported_provider_option`, e `error.param` indica a opção. Para modelos da Anthropic, as opções recusadas são `speed`, `service_tier`, `inference_geo`, `container`, `mcp_servers`, `anthropic_beta` e `compaction`. Para modelos da OpenAI, a opção recusada é `service_tier`. O FluxPrompt compara esses nomes ignorando maiúsculas e minúsculas, underscores e hífens, então `serviceTier` também é recusado.
+</Warning>
+
+```bash Reasoning (cURL)
+curl -X POST "https://api.fluxprompt.ai/v1/chat/completions" \
+  -H "api-key: <your-api-key>" \
+  -H "content-type: application/json" \
+  -d '{
+    "model": "claude-sonnet-4-6",
+    "messages": [
+      { "role": "user", "content": "How many r in strawberry? Think it through." }
+    ],
+    "thinking": { "type": "enabled", "budget_tokens": 4000 }
+  }'
+```
+
+### Exemplo
+
+<CodeGroup>
+
+```bash cURL
+curl -X POST "https://api.fluxprompt.ai/v1/chat/completions" \
+  -H "api-key: <your-api-key>" \
+  -H "content-type: application/json" \
+  -d '{
+    "model": "claude-sonnet-4-6",
+    "messages": [
+      { "role": "system", "content": "You are concise." },
+      { "role": "user", "content": "Summarize the theory of relativity in one sentence." }
+    ],
+    "max_tokens": 256,
+    "temperature": 0.7
+  }'
+```
+
+```python OpenAI SDK (Python)
+from openai import OpenAI
+
+client = OpenAI(
+    base_url="https://api.fluxprompt.ai/v1",
+    api_key="unused",  # FluxPrompt reads the api-key header instead
+    default_headers={"api-key": "<your-api-key>"},
+)
+
+response = client.chat.completions.create(
+    model="claude-sonnet-4-6",
+    messages=[
+        {"role": "system", "content": "You are concise."},
+        {"role": "user", "content": "Summarize the theory of relativity in one sentence."},
+    ],
+    max_tokens=256,
+)
+print(response.choices[0].message.content)
+```
+
+```json JSON body
+{
+  "model": "claude-sonnet-4-6",
+  "messages": [
+    { "role": "system", "content": "You are concise." },
+    { "role": "user", "content": "Summarize the theory of relativity in one sentence." }
+  ],
+  "max_tokens": 256,
+  "temperature": 0.7
+}
+```
+
+</CodeGroup>
+
+<Tip>
+Os SDKs existentes da OpenAI funcionam trocando o `baseURL` para `https://api.fluxprompt.ai/v1`. Configure o cliente para enviar a chave no header `api-key` em vez de `Authorization`.
+</Tip>
+
+## Resposta
+
+Em caso de sucesso, devolve um objeto `chat.completion` no formato da OpenAI. O campo `model` reflete o modelo que de fato executou, e `provider` indica o provedor resolvido.
+
+```json
+{
+  "id": "cmpl-1718600000123",
+  "object": "chat.completion",
+  "created": 1718600000,
+  "model": "claude-sonnet-4-6",
+  "provider": "anthropic",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "Spacetime tells matter how to move, and matter tells spacetime how to curve."
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 28,
+    "completion_tokens": 16,
+    "total_tokens": 44
+  }
+}
+```
+
+### Campos da resposta
+
+<ResponseField name="id" type="string">
+  Identificador único do completion.
+</ResponseField>
+
+<ResponseField name="object" type="string">
+  `chat.completion` para respostas sem streaming, ou `chat.completion.chunk` para cada evento do stream.
+</ResponseField>
+
+<ResponseField name="created" type="integer">
+  Timestamp Unix (em segundos) de quando o completion foi criado.
+</ResponseField>
+
+<ResponseField name="model" type="string">
+  O modelo que de fato executou. Com `deprecated_model_behavior: "substitute"`, ele pode ser diferente do modelo pedido.
+</ResponseField>
+
+<ResponseField name="provider" type="string">
+  O provedor resolvido a partir do modelo, como `anthropic` ou `openai`.
+</ResponseField>
+
+<ResponseField name="choices" type="array">
+  Os completions gerados. Cada entrada tem um `index`, uma `message` e um `finish_reason`. A `message` é `{ role, content }`, mais `reasoning_content` (string) quando o modelo produziu raciocínio / extended thinking, e `tool_calls` (array) quando o modelo chamou ferramentas. `content` é `null` quando o modelo produziu apenas chamadas de ferramenta.
+</ResponseField>
+
+<ResponseField name="choices[].finish_reason" type="string">
+  Por que o modelo parou: `stop` (fim natural ou sequência de parada), `length` (atingiu `max_tokens`), `tool_calls` (o modelo chamou uma ferramenta) ou `content_filter`. Uma resposta que contém chamadas de ferramenta sempre informa `tool_calls`.
+</ResponseField>
+
+<ResponseField name="usage" type="object">
+  Contagens de tokens: `prompt_tokens`, `completion_tokens` e `total_tokens`. Quando o provedor os informa, inclui também `completion_tokens_details.reasoning_tokens` (tokens de raciocínio/thinking), `prompt_tokens_details.cached_tokens` (tokens de entrada em cache) e os campos de cache descritos em [Cache de prompt](#cache-de-prompt).
+</ResponseField>
+
+<ResponseField name="provider_metadata" type="object">
+  Presente apenas quando o provedor devolve metadados extras. O payload bruto específico do provedor (com limite de tamanho), repassado sem alteração para tudo o que não foi normalizado nos campos acima.
+</ResponseField>
+
+<Note>
+`reasoning_content`, `tool_calls`, `usage.completion_tokens_details`, `usage.prompt_tokens_details`, os campos de cache e `provider_metadata` só aparecem quando o modelo/provedor os produz — um completion simples os omite. Peça raciocínio por meio dos [Parâmetros avançados do provedor](#parâmetros-avançados-do-provedor).
+</Note>
+
+```json Response with reasoning
+{
+  "model": "claude-sonnet-4-6",
+  "provider": "anthropic",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "There are 3 r's in \"strawberry\".",
+        "reasoning_content": "Let me count: s-t-r-a-w-b-e-r-r-y …"
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 18,
+    "completion_tokens": 12,
+    "total_tokens": 30,
+    "completion_tokens_details": { "reasoning_tokens": 240 }
+  }
+}
+```
+
+## Streaming
+
+Defina `stream: true` para receber o completion aos poucos, como server-sent events. A resposta é devolvida com `Content-Type: text/event-stream` e HTTP `200`, e cada evento é um `chat.completion.chunk` no estilo da OpenAI.
+
+### Comportamento do stream
+
+- Cada chunk tem `object: "chat.completion.chunk"` e carrega um `delta` em vez de uma `message` completa. O campo `delta.content` traz o próximo trecho de texto. O primeiro chunk também carrega `delta.role: "assistant"`.
+- Quando o modelo está raciocinando, esses trechos chegam como `delta.reasoning_content` (emitidos antes do conteúdo de texto).
+- Quando o modelo chama ferramentas, as chamadas completas chegam em um único chunk como `delta.tool_calls`, cada uma com um `index`, antes do chunk final. Elas não são divididas em fragmentos de argumentos.
+- Os chunks intermediários têm `finish_reason: null`.
+- O chunk final carrega o `finish_reason` definitivo (por exemplo `"stop"` ou `"tool_calls"`) e um objeto `usage` com `prompt_tokens`, `completion_tokens` e `total_tokens` (mais os campos de detalhe e de cache, quando informados), e `provider_metadata` quando o provedor o devolve.
+- Se você definir `stream_options.include_usage` como `true`, o chunk final vem sem `usage`. Em vez disso, segue mais um chunk com um array `choices` vazio e o objeto `usage`.
+- Enquanto o stream está aberto, o FluxPrompt envia um comentário `: keep-alive` a cada 15 segundos. Clientes SSE ignoram comentários.
+- O stream termina com uma linha literal `data: [DONE]`.
+- Se uma falha acontecer depois de o stream abrir, o FluxPrompt envia um evento `data` com um objeto `error` e fecha o stream sem `[DONE]`.
+
+```text Event stream
+data: {"id":"cmpl-1718600000123","object":"chat.completion.chunk","created":1718600000,"model":"claude-sonnet-4-6","provider":"anthropic","choices":[{"index":0,"delta":{"role":"assistant","reasoning_content":"Let me recall the field equations…"},"finish_reason":null}]}
+
+data: {"id":"cmpl-1718600000123","object":"chat.completion.chunk","created":1718600000,"model":"claude-sonnet-4-6","provider":"anthropic","choices":[{"index":0,"delta":{"content":"Spacetime"},"finish_reason":null}]}
+
+data: {"id":"cmpl-1718600000123","object":"chat.completion.chunk","created":1718600000,"model":"claude-sonnet-4-6","provider":"anthropic","choices":[{"index":0,"delta":{"content":" tells matter how to move."},"finish_reason":null}]}
+
+data: {"id":"cmpl-1718600000123","object":"chat.completion.chunk","created":1718600000,"model":"claude-sonnet-4-6","provider":"anthropic","choices":[{"index":0,"delta":{},"finish_reason":"stop"}],"usage":{"prompt_tokens":28,"completion_tokens":16,"total_tokens":44}}
+
+data: [DONE]
+```
+
+### Exemplo de streaming
+
+<CodeGroup>
+
+```bash cURL
+curl -N -X POST "https://api.fluxprompt.ai/v1/chat/completions" \
+  -H "api-key: <your-api-key>" \
+  -H "content-type: application/json" \
+  -d '{
+    "model": "claude-sonnet-4-6",
+    "messages": [
+      { "role": "user", "content": "Summarize the theory of relativity in one sentence." }
+    ],
+    "stream": true
+  }'
+```
+
+```python OpenAI SDK (Python)
+from openai import OpenAI
+
+client = OpenAI(
+    base_url="https://api.fluxprompt.ai/v1",
+    api_key="unused",  # FluxPrompt reads the api-key header instead
+    default_headers={"api-key": "<your-api-key>"},
+)
+
+stream = client.chat.completions.create(
+    model="claude-sonnet-4-6",
+    messages=[
+        {"role": "user", "content": "Summarize the theory of relativity in one sentence."},
+    ],
+    stream=True,
+)
+
+for chunk in stream:
+    if not chunk.choices:
+        continue
+    delta = chunk.choices[0].delta
+    if delta.content:
+        print(delta.content, end="", flush=True)
+```
+
+</CodeGroup>
+
+<Tip>
+Passe `-N` (`--no-buffer`) para o cURL, para que ele imprima cada evento assim que chega, em vez de esperar a resposta completa.
+</Tip>
+
+## Modelos obsoletos
+
+O FluxPrompt marca alguns modelos como obsoletos. O parâmetro `deprecated_model_behavior` controla o que acontece quando você pede um deles:
+
+| Valor | Comportamento |
+| --- | --- |
+| `"error"` (padrão) | Devolve `400 model_deprecated`. O contrato continua previsível — sem trocas silenciosas. |
+| `"substitute"` | Executa de forma transparente o substituto do modelo. O campo `model` da resposta reflete o modelo que de fato executou, então você consegue detectar a troca. Se o modelo não tiver substituto, a requisição devolve `400 model_deprecated`. |
+
+## Tempos limite
+
+Requisições sem streaming têm um limite síncrono de 120 segundos. Requisições que passam disso devolvem `504 timeout`. Para gerações longas, use `stream: true` para receber a saída aos poucos, ou reduza `max_tokens`.
+
+Requisições com streaming não estão sujeitas ao limite de 120 segundos. Uma requisição com streaming pode rodar por até 12 minutos, depois disso termina com um erro `timeout`.
+
+## Erros
+
+Os erros usam o envelope compatível com a OpenAI:
+
+```json
+{
+  "error": {
+    "message": "Model 'gpt-unknown' not found.",
+    "type": "invalid_request_error",
+    "code": "model_not_found"
+  }
+}
+```
+
+`error.code` é `null` quando o erro não tem um código específico, e `error.param` indica o campo problemático quando o erro é sobre um campo.
+
+### Erros de requisição e de modelo
+
+| HTTP | `code` | Causa |
+| --- | --- | --- |
+| `400` | `null` | O corpo falhou na validação: um campo obrigatório ausente, um tipo errado ou um valor fora do intervalo. A `message` lista cada problema. |
+| `400` | `model_not_found` | O modelo é desconhecido ou está inativo. |
+| `400` | `model_deprecated` | O modelo está obsoleto e `deprecated_model_behavior` é `"error"` (o padrão), ou ele não tem substituto. |
+| `400` | `unsupported_provider` | O provedor do modelo não pode ser executado por esta API. |
+| `400` | `model_not_vision_capable` | A requisição tem imagens, e o modelo não aceita imagens. |
+| `400` | `invalid_image_url` | Uma URL de imagem não é `https` nem uma data URL base64 de imagem, uma imagem inline está vazia ou passa de 20 MB, ou há uma imagem em uma mensagem que não é `user`. |
+| `400` | `model_not_tool_capable` | A requisição tem `tools`, e o modelo não suporta chamada de ferramentas. |
+| `400` | `invalid_tool_choice` | `tool_choice` indica uma função que não está em `tools`. |
+| `400` | `invalid_tool_message` | Uma mensagem `tool` não tem um `tool_call_id` que corresponda a uma chamada de ferramenta anterior do assistant, ou `tool_calls` está em uma mensagem que não é `assistant`. |
+| `400` | `cache_ttl_not_supported` | Um marcador de cache define `ttl` como `"1h"`. |
+| `400` | `too_many_cache_markers` | Uma requisição para um modelo da Anthropic tem mais de quatro marcadores de cache. |
+| `400` | `unsupported_provider_option` | Uma opção do provedor altera o preço do provedor e ainda não é cobrada. Veja [Parâmetros avançados do provedor](#parâmetros-avançados-do-provedor). |
+| `400` | `invalid_provider_option` | O provedor rejeitou um parâmetro que você enviou. A `message` explica o que mudar. |
+| `400` | `passthrough_too_large` | Os parâmetros extras do provedor passam de 256.000 caracteres. |
+| `400` | `passthrough_too_deep` | Os parâmetros extras do provedor têm mais de 6 níveis de aninhamento. |
+| `400` | `payload_too_large` | As ferramentas, os parâmetros e os outros campos que não são mensagens são grandes demais para executar. |
+| `400` | `context_length_exceeded` | O prompt é maior que a janela de contexto do modelo. A `message` segue o texto do provedor e `param` é `messages`. |
+
+### Erros de autenticação, cobrança e disponibilidade
+
+| HTTP | `code` | Causa |
+| --- | --- | --- |
+| `401` | `null` | Header `api-key` ausente ou inválido. O `type` é `authentication_error`. |
+| `402` | `insufficient_quota` | O chamador não tem assinatura ativa nem créditos restantes. Devolvido por uma verificação prévia, antes de o modelo executar. |
+| `403` | `model_not_enabled` | O modelo está desabilitado para a empresa ou o space do chamador. |
+| `429` | `rate_limit_exceeded` | O provedor limitou a taxa da requisição. O `type` é `rate_limit_error`. O header de resposta `retry-after` traz os segundos a esperar antes de tentar de novo. |
+| `504` | `timeout` | Uma requisição síncrona passou do limite de 120 segundos, ou uma requisição com streaming passou de 12 minutos. Use `stream: true` para gerações longas. |
+| `529` | `overloaded` | O provedor está sobrecarregado. O `type` é `overloaded_error`. Tente de novo depois de um breve intervalo. |
+
+<Info>
+`402 insufficient_quota` é aplicado por uma verificação prévia de créditos: quando o chamador não tem assinatura ativa nem créditos restantes, a requisição é rejeitada antes de o modelo executar.
+</Info>
+
+<Tip>
+Trate `429` e `529` com nova tentativa e backoff. Respeite o header `retry-after` no `429` quando ele estiver presente.
+</Tip>
