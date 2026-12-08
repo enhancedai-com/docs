@@ -12,8 +12,11 @@ description: "What's new in the FluxPrompt MCP integration."
   `parse_json` for a `scripting` node, passed a wrong or empty value to the nodes it fed, with no error.
 - The `validation_error` names the prefix to use. The `globalStarter` keeps its own rule: its id
   contains `flow-global-starter`.
-- `create_version` keeps every id the agent already has in any version, also when that node's data
-  changes, so an exported agent saves back unchanged. See
+- `create_version` keeps every id the agent already has in any version with the same type, also when
+  that node's data changes, so an exported agent saves back to itself unchanged.
+- The older forms the product still writes are accepted for a new node: `command-text-node…` for
+  `commandTextNode` and `output-controller…` for `outputController`, so a copy of one of the example
+  agents a new account gets saves into another agent. See
   [`add_node`](/mcp/tools/nodes-and-edges#add_node).
 
 ## 2026-12-04 — Agent Caller and Library handles are checked

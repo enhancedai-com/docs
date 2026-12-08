@@ -456,10 +456,12 @@ descrição de cada campo no [`get_node_type`](#get_node_type) antes de contar c
 funciona no `patch` do [`update_node`](#update_node).
 
 <Warning>
-  O id de qualquer outro nó **precisa** começar com o tipo dele e um sublinhado, como o editor escreve
-  (por exemplo `scripting_1733061245123_0.4821` para um nó `scripting`). A execução lê o tipo do nó no
-  começo do id, então qualquer outro id é recusado com `validation_error`, e a mensagem diz qual prefixo
-  usar.
+  O id de todo nó, exceto o de um `globalStarter`, **precisa** começar com o tipo dele e um sublinhado,
+  como o editor escreve (por exemplo `scripting_1733061245123_0.4821` para um nó `scripting`). A
+  execução lê o tipo do nó no começo do id, então qualquer outro id é recusado com `validation_error`, e
+  a mensagem diz qual prefixo usar. Duas formas antigas que o produto ainda escreve também são aceitas:
+  `command-text-node…` para `commandTextNode` e `output-controller…` para `outputController`. A regra
+  também vale quando o `update_node` muda o tipo de um nó.
 </Warning>
 
 <Warning>

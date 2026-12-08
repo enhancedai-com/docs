@@ -456,10 +456,12 @@ description in [`get_node_type`](#get_node_type) before relying on it. The same 
 `patch` of [`update_node`](#update_node).
 
 <Warning>
-  Any other node's id **must** start with its type and an underscore, as the editor writes it (e.g.
-  `scripting_1733061245123_0.4821` for a `scripting` node). The run reads a node's type from the start
-  of its id, so any other id is rejected with `validation_error`, and the message names the prefix to
-  use.
+  Every node id except a `globalStarter` id **must** start with its type and an underscore, as the
+  editor writes it (e.g. `scripting_1733061245123_0.4821` for a `scripting` node). The run reads a
+  node's type from the start of its id, so any other id is rejected with `validation_error`, and the
+  message names the prefix to use. Two older forms the product still writes are accepted too:
+  `command-text-node…` for `commandTextNode` and `output-controller…` for `outputController`. The
+  rule also applies when `update_node` changes a node's type.
 </Warning>
 
 <Warning>

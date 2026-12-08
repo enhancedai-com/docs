@@ -12,8 +12,11 @@ description: "Novidades na integração MCP do FluxPrompt."
   `scripting`, passava um valor errado ou vazio para os nós seguintes, sem nenhum erro.
 - O `validation_error` diz qual prefixo usar. O `globalStarter` mantém a regra dele: o id contém
   `flow-global-starter`.
-- O `create_version` mantém todo id que o agente já tem em qualquer versão, mesmo quando os dados do
-  nó mudam, então um agente exportado salva de volta sem mudança. Veja
+- O `create_version` mantém todo id que o agente já tem em qualquer versão com o mesmo tipo, mesmo
+  quando os dados do nó mudam, então um agente exportado salva de volta nele mesmo sem mudança.
+- As formas antigas que o produto ainda escreve são aceitas para um nó novo: `command-text-node…` para
+  `commandTextNode` e `output-controller…` para `outputController`, então uma cópia de um dos agentes de
+  exemplo que uma conta nova recebe salva em outro agente. Veja
   [`add_node`](/mcp/pt-br/tools/nodes-and-edges#add_node).
 
 ## 2026-12-04 — Handles do Agent Caller e da Library são conferidos
