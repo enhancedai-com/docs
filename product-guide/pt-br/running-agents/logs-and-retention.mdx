@@ -51,9 +51,38 @@ que a janela são apagados para sempre.
 A lista mostra estas colunas: **Process ID**, **Source**, **Name**, **Trigger**, **Space**, **Status**,
 **Started**, **Duration** e **Started by**.
 
+### O que a coluna Trigger mostra
+
+O FluxPrompt registra como cada execução começou e agrupa os tipos de execução em quatro gatilhos. A coluna
+**Trigger** e o filtro **Trigger** usam esses grupos.
+
+| Trigger | Execuções que ele cobre |
+|---------|-------------------------|
+| **API** | Chamadas à API do agente, incluindo a API pública |
+| **Webhook** | Chamadas de webhook, chamadas de webhook do Zapier e emails enviados ao endereço do agente |
+| **Scheduled** | Execuções iniciadas por um agendamento |
+| **Manual** | **Run Agent** pelo editor e a execução de um único node pelo editor |
+| — | Execuções de um agente que outro agente chama por um node **Agent Caller** ou **Library**, execuções em lote, conversas de chatbot, execuções de formulário e execuções via MCP. A coluna mostra **—** para elas, e um filtro **Trigger** diferente de **All triggers** não as encontra. |
+
+A página da execução mostra o mesmo gatilho no cabeçalho.
+
 <Note>
   A página **Logs** sempre mostra os **últimos 30 dias**, mesmo quando um space guarda os logs por mais tempo.
 </Note>
+
+## Execuções iniciadas por outro agente
+
+Quando um agente chama outro agente por um nó **Flow Caller** ou **Library**, o agente chamado registra a sua
+própria execução:
+
+- A aba **Logs** do agente chamado lista a execução com **Called by agent `<agent ID>` · run `<run ID>`** abaixo
+  do tipo de execução. A linha mostra apenas IDs, nunca o nome do agente que chamou, porque ele pode pertencer
+  a outra organização. Quando o ID do agente que chamou não foi registrado, a linha mostra
+  **Called by run `<run ID>`**.
+- O custo da execução que chamou já inclui o custo das execuções que ela chamou, então não some os dois. Cada
+  etapa é cobrada uma única vez.
+- No log da execução que chamou, um nó **Flow Caller** mostra a execução chamada como uma sub-execução, e um nó
+  **Library** mostra as etapas do agente chamado dentro do nó.
 
 ## Definir por quanto tempo um space guarda os logs
 

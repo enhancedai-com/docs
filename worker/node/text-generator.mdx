@@ -184,8 +184,11 @@ For each URL, `processMultimodalUrls` (`multimodal-file-processor.ts`), using `S
 | Groq | 1 | 0 | 5 MB | — | jpeg, png | No (base64) |
 | xAI | 10 | 0 | 26 MB | — | jpeg, png | Yes |
 | Mistral | 8 | 0 | 10 MB | — | jpeg, png, gif, webp | Yes |
+| TypeSafe | 10 | 0 | 16 MB | — | jpeg, png | No (base64) |
 
 File parts are always sent as `{ type: "file", data, mediaType }`, including images, where `data` is the URL or the base64 string and `mediaType` is the resolved MIME type. They follow a `{ type: "text", text: userPrompt }` part in the last user message; if the last message is not a user message, a new user message is added.
+
+**TypeSafe (Jev).** The node does not send images to Jev: an evaluation node run reads only the prompt text. The `typesafe` entry serves the Completion API evaluation path (`completeEvaluation` → `resolveEvaluationImages`). It takes the images of the last user message only, at most 10, downloads them one at a time with a heartbeat after each, and checks their bytes in `typesafe-images.ts`: PNG or JPEG (the media type sent comes from the bytes), no animated PNG, 280 to 1568 px per side, 32 MB in total. The images reach TypeSafe as `[image-n]` assets, and `referenceEachImageOnce` (`run-evaluation.ts`) sends each one once, because TypeSafe bills a copy at every mention of its name.
 
 ## Session memory
 

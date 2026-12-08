@@ -66,7 +66,7 @@ Never write on an environment branch (`main`, `staging`, `develop`, or the froze
 
 Add an entry for your type to `back/src/shared/node-dispatch/node-dispatch-registry.ts` with all five fields set on purpose:
 
-- `execution: "worker"` (the class of the type: `worker`, `source`, `visual`, `sink`, `state` or `back`; a `back` or `state` entry also names the task that owns its move in `handoffOwner`)
+- `execution: "worker"` (the class of the type: `worker`, `source`, `visual`, `sink`, `state` or `back`; a `back` entry, or a `sink` entry without a worker module, also names the task that owns its move in `handoffOwner`)
 - `flowDispatch: "worker"` (your type is dispatched to the worker; the other value is `"inline"`)
 - `legacyEndpoint` (the verdict of the legacy single-node endpoint: `"refuse-migrated"` for a worker type, or `"accept"`, `"refuse-mutating"`, `"refuse-unsupported"`)
 - `prefetchSafe: true | false` (is prefetch resolution safe for your type)

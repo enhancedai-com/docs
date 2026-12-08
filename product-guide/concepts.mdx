@@ -92,6 +92,25 @@ The node picker groups nodes into categories:
 
 Every agent has one **global node**, where the whole run starts.
 
+### Small Memory
+
+A **Small Memory** node keeps the entries that other nodes add to it, so later runs can read them.
+
+- FluxPrompt stores the entries of a Small Memory that is not in chat mode as separate stored entries, in
+  addition to the node itself.
+- **Clear Entries** deletes the entries of the selected session (the default session when you do not use
+  sessions). For a Small Memory that is not in chat mode, the entries are deleted from FluxPrompt, not only
+  from the canvas. Owners, Admins and Builders can use it.
+- If the agent has version control, clear the entries in a working version. On the live version,
+  **Clear Entries** fails with **This flow uses version control. The live version is read-only — select or
+  create a working version before editing.**
+- When runs of the same agent overlap and run in the worker, such as the rows of a batch, each run's entries
+  are all kept. API, MCP and editor runs use the back's own loop, which can still lose an entry when two
+  runs overlap, as it did before.
+- The [MCP](/mcp/overview) leaves the stored entries of a Small Memory that is not in chat mode out of what
+  it returns. See [`get_agent`](/mcp/tools/agents-and-folders#get_agent) and
+  [`export_agent`](/mcp/tools/versioning#export_agent).
+
 ## Runs
 
 A **run** is one execution of an agent. Runs start in several ways:
