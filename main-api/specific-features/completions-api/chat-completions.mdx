@@ -99,10 +99,54 @@ Image rules:
 
 - Images are allowed only in `user` messages.
 - The URL must be `https`, or a base64 data URL such as `data:image/png;base64,...`. Inline images can be `image/png`, `image/jpeg`, `image/gif`, `image/webp`, `image/heic`, or `image/heif`, and at most 20 MB.
-- The model must accept images. Otherwise the request fails with `400 model_not_vision_capable`.
+- The model must accept images, or be Jev (see [Images with Jev](#images-with-jev)). Otherwise the request fails with `400 model_not_vision_capable`.
 - A URL that breaks these rules fails with `400 invalid_image_url`.
 
 In `system`, `developer`, `assistant`, and `tool` messages, FluxPrompt joins the text parts with newlines and uses them as a single string.
+
+### Images with Jev
+
+Jev, TypeSafe's evaluation model, takes images although it is not a vision model. The last user message holds the evaluation as JSON text, `{"state": ..., "questions": {...}}`, and the images as `image_url` parts.
+
+```json Jev with a screenshot
+{
+  "model": "jev",
+  "messages": [
+    {
+      "role": "user",
+      "content": [
+        {
+          "type": "text",
+          "text": "{\"state\": {\"screenshot\": \"[image-1]\"}, \"questions\": {\"gameOver\": {\"type\": \"boolean\", \"instructions\": \"Does `screenshot` show a game over screen?\"}}}"
+        },
+        { "type": "image_url", "image_url": { "url": "data:image/png;base64,iVBORw0KGgo..." } }
+      ]
+    }
+  ]
+}
+```
+
+- Images are named in order: the first image part is `[image-1]`, the second `[image-2]`, and so on. Write the name in the state where the image belongs. An image the state does not name is added at the end of the state.
+- In `instructions` and `criteria`, refer to an image by its state key, as in the example, or by its name.
+- Each image is sent and billed once. When a name appears again, in the state, the instructions or the criteria, FluxPrompt keeps the first one in the state and sends the others as `image-1`, without brackets, so TypeSafe does not add another copy.
+- Image tokens are billed as input tokens, in `prompt_tokens`, at Jev's input price.
+- Ask `box` questions only with an image. Without one, Jev still answers with coordinates that do not point at anything.
+
+| Limit | Value | Error |
+| --- | --- | --- |
+| Where the images go | Only in the last user message | `400 invalid_image_url` |
+| Images per request | 10 | `400 invalid_image_url` |
+| Format | PNG or JPEG, checked from the file's bytes. Animated PNGs are refused. | `400 invalid_image_url` for an inline image of another type, `400 invalid_provider_option` otherwise |
+| Size of each side | 280 to 1568 px. A 1920×1080 screenshot is refused, so scale it down first. | `400 invalid_provider_option` |
+| Size of each image | 16 MB | `400 invalid_provider_option` |
+| Total size of the images | 32 MB | `400 invalid_provider_option` |
+
+The `message` names the image and the limit, for example `[image-2] is 1920×1080 px. Each side must be between 280 and 1568 px.` When TypeSafe itself refuses an image, the error is `400 invalid_provider_option` with TypeSafe's explanation.
+
+Two cases cannot name the limit:
+
+- A request body over 50 MB, about 37 MB of inline images because base64 adds a third, is refused with a generic `413` before FluxPrompt reads it.
+- With `stream: true`, a limit found after the stream opened arrives as an error event on an HTTP `200`. The stream opens at the first chunk, or after 10 seconds when the images take longer to check. See [Stream behavior](#stream-behavior).
 
 ### Tool calling
 
@@ -277,6 +321,7 @@ On this endpoint, `prompt_tokens` includes the cached and cache-write tokens. Th
 | Characters in a string `content` or a text part | 4,000,000 | `400 invalid_request_error` |
 | Parts in one `content` array | 100 | `400 invalid_request_error` |
 | Inline image size | 20 MB | `400 invalid_image_url` |
+| Images for Jev | See [Images with Jev](#images-with-jev) | `400 invalid_image_url`, `400 invalid_provider_option` |
 | Tools | 128 | `400 invalid_request_error` |
 | Tool calls per assistant message | 128 | `400 invalid_request_error` |
 | Extra provider params | 256,000 characters, nested at most 6 levels deep | `400 passthrough_too_large`, `400 passthrough_too_deep` |
@@ -590,15 +635,15 @@ Errors use the OpenAI-compatible envelope:
 | `400` | `model_not_found` | The model is unknown or inactive. |
 | `400` | `model_deprecated` | The model is deprecated and `deprecated_model_behavior` is `"error"` (the default), or it has no replacement. |
 | `400` | `unsupported_provider` | The model's provider can't be run by this API. |
-| `400` | `model_not_vision_capable` | The request has images, and the model does not accept images. |
-| `400` | `invalid_image_url` | An image URL is not `https` or a base64 image data URL, an inline image is empty or larger than 20 MB, or an image is in a message that is not a `user` message. |
+| `400` | `model_not_vision_capable` | The request has images, and the model does not accept images. Jev accepts them. |
+| `400` | `invalid_image_url` | An image URL is not `https` or a base64 image data URL, an inline image is empty or larger than 20 MB, or an image is in a message that is not a `user` message. For Jev, also an image outside the last user message, more than 10 images, or an inline image that is not PNG or JPEG. |
 | `400` | `model_not_tool_capable` | The request has `tools`, and the model does not support tool calling. |
 | `400` | `invalid_tool_choice` | `tool_choice` names a function that is not in `tools`. |
 | `400` | `invalid_tool_message` | A `tool` message has no `tool_call_id` that matches an earlier assistant tool call, or `tool_calls` is on a message that is not an `assistant` message. |
 | `400` | `cache_ttl_not_supported` | A cache marker sets `ttl` to `"1h"`. |
 | `400` | `too_many_cache_markers` | An Anthropic model request has more than four cache markers. |
 | `400` | `unsupported_provider_option` | A provider option changes the provider price and is not billed yet. See [Advanced provider parameters](#advanced-provider-parameters). |
-| `400` | `invalid_provider_option` | The provider rejected a parameter you sent. The `message` explains what to change. |
+| `400` | `invalid_provider_option` | The provider rejected a parameter you sent, or a Jev image breaks a limit. The `message` explains what to change. |
 | `400` | `passthrough_too_large` | The extra provider params exceed 256,000 characters. |
 | `400` | `passthrough_too_deep` | The extra provider params are nested more than 6 levels deep. |
 | `400` | `payload_too_large` | The tools, parameters, and other non-message fields are too large to execute. |

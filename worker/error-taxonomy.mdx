@@ -83,6 +83,17 @@ throw new ProviderError({
 });
 ```
 
+Evaluation models (Jev) sort TypeSafe's answers in `translateEvaluationError` (`text-generator.service.ts`):
+
+| TypeSafe answer | Thrown |
+| --- | --- |
+| `400` with `error_type: api_usage_error` | `UserConfigError` with TypeSafe's sentence |
+| `400` or `413` on a request with images | `UserConfigError` with TypeSafe's sentence, or a hint about the image limits when the body is not JSON |
+| Rate limit, network error or timeout | The generic provider mapping, `translateProviderError` |
+| Anything else, including a `400` or `413` on a text-only request | `ProviderError` |
+
+Images that break a local limit never reach TypeSafe: `typesafe-images.ts` throws `UserConfigError` before the call.
+
 ### `TimeoutError`
 
 ```ts

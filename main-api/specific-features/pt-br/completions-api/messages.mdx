@@ -101,7 +101,7 @@ Cada mensagem tem um `role` e um `content`. O `content` é uma string ou um arra
 
 - Qualquer outro tipo de bloco devolve `400` com o tipo de erro da Anthropic `invalid_request_error` e uma mensagem como `unsupported user content block 'document'`.
 - Um bloco `tool_result` responde ao bloco `tool_use` de mesmo id. O `content` é uma string ou um array de blocos de texto. Quando `is_error` é `true`, o FluxPrompt prefixa o resultado com `Error: `.
-- As imagens seguem as mesmas regras de [Chat completions](/main-api/specific-features/pt-br/completions-api/chat-completions#partes-de-conteúdo): uma URL `https` ou uma imagem base64 de no máximo 20 MB, em uma mensagem do usuário, em um modelo que aceita imagens.
+- As imagens seguem as mesmas regras de [Chat completions](/main-api/specific-features/pt-br/completions-api/chat-completions#partes-de-conteúdo): uma URL `https` ou uma imagem base64 de no máximo 20 MB, em uma mensagem do usuário, em um modelo que aceita imagens. O Jev aceita imagens com limites próprios, PNG ou JPEG de no máximo 16 MB na última mensagem do usuário, incluindo os dois casos que devolvem um erro genérico: veja [Imagens com o Jev](/main-api/specific-features/pt-br/completions-api/chat-completions#imagens-com-o-jev).
 - Os [limites de Chat completions](/main-api/specific-features/pt-br/completions-api/chat-completions#limites) se aplicam à requisição traduzida. Cada bloco `tool_result` conta como uma mensagem própria.
 
 ### Ferramentas
@@ -308,7 +308,7 @@ O `type` do erro segue o status HTTP:
 
 | HTTP | `error.type` | Causa |
 | --- | --- | --- |
-| `400` | `invalid_request_error` | Corpo inválido, modelo desconhecido, bloco não suportado, tipo de ferramenta não suportado, imagens ou ferramentas em um modelo que não as suporta, ou estouro de contexto. |
+| `400` | `invalid_request_error` | Corpo inválido, modelo desconhecido, bloco não suportado, tipo de ferramenta não suportado, imagens ou ferramentas em um modelo que não as suporta, uma imagem que quebra um limite do Jev, ou estouro de contexto. |
 | `401` | `authentication_error` | API key ausente ou inválida. |
 | `402` | `billing_error` | Sem assinatura ativa ou sem créditos restantes. |
 | `403` | `permission_error` | O modelo está desabilitado para a sua empresa ou o seu space. |
