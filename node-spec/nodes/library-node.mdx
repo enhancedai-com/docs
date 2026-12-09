@@ -1,7 +1,7 @@
 ---
 title: "Space Library (Library Node)"
 sidebarTitle: "Space Library"
-description: "References and executes a reusable flow from the shared library. There is no generic inputs/outputs object. The referenced flow's variable inputs are fed per-node: for each of its varInputNode ids, the executor first looks for a value at textData[<varInputNodeId>] (textData is a map keyed by that id, each value a list of edge entries), and falls back to a dynamic field literally named \"<varInputNodeId>Text\" on this node's own data. Both routes are run through \"{{<nodeId>.<key>}}\" interpolation. File links (fileLinkData[<varInputNodeId>] or \"<varInputNodeId>FileLink\") reach the referenced flow only when the editor runs the node itself; a server run does not pass them. These per-node keys depend on the referenced flow's contents and are not part of this schema — do not invent or guess the id; read it from the referenced flow instead. \"input\" overrides all of them at once."
+description: "References and executes a reusable flow from the shared library. There is no generic inputs/outputs object. The referenced flow's variable inputs are fed per-node: for each of its varInputNode ids, the executor first looks for a value at textData[<varInputNodeId>] (textData is a map keyed by that id, each value a list of edge entries), and falls back to a dynamic field literally named \"<varInputNodeId>Text\" on this node's own data. Both routes are run through \"{{<nodeId>.<key>}}\" interpolation. File links (fileLinkData[<varInputNodeId>] or \"<varInputNodeId>FileLink\") reach the referenced flow only when the editor runs the node itself; a server run does not pass them. These per-node keys depend on the referenced flow's contents and are not part of this schema — do not invent or guess the id; read it from the referenced flow instead. \"input\" overrides all of them at once. Source handles: \"outputFlow\" (run order only, carries no value) and the id of each Data Output (outputObjectNode) the library entry shows. There is no \"output\" handle: connect_nodes refuses a source handle the referenced flow does not show. Target handles: \"input\", and \"<varInputNodeId>Text\" or \"<varInputNodeId>FileLink\" for each Data Input the library entry shows."
 ---
 
 <Info>
@@ -15,21 +15,21 @@ description: "References and executes a reusable flow from the shared library. T
   "type": "libraryNode",
   "label": "Library Node",
   "category": "Utility",
-  "description": "References and executes a reusable flow from the shared library. There is no generic inputs/outputs object. The referenced flow's variable inputs are fed per-node: for each of its varInputNode ids, the executor first looks for a value at textData[<varInputNodeId>] (textData is a map keyed by that id, each value a list of edge entries), and falls back to a dynamic field literally named \"<varInputNodeId>Text\" on this node's own data. Both routes are run through \"{{<nodeId>.<key>}}\" interpolation. File links (fileLinkData[<varInputNodeId>] or \"<varInputNodeId>FileLink\") reach the referenced flow only when the editor runs the node itself; a server run does not pass them. These per-node keys depend on the referenced flow's contents and are not part of this schema — do not invent or guess the id; read it from the referenced flow instead. \"input\" overrides all of them at once.",
+  "description": "References and executes a reusable flow from the shared library. There is no generic inputs/outputs object. The referenced flow's variable inputs are fed per-node: for each of its varInputNode ids, the executor first looks for a value at textData[<varInputNodeId>] (textData is a map keyed by that id, each value a list of edge entries), and falls back to a dynamic field literally named \"<varInputNodeId>Text\" on this node's own data. Both routes are run through \"{{<nodeId>.<key>}}\" interpolation. File links (fileLinkData[<varInputNodeId>] or \"<varInputNodeId>FileLink\") reach the referenced flow only when the editor runs the node itself; a server run does not pass them. These per-node keys depend on the referenced flow's contents and are not part of this schema — do not invent or guess the id; read it from the referenced flow instead. \"input\" overrides all of them at once. Source handles: \"outputFlow\" (run order only, carries no value) and the id of each Data Output (outputObjectNode) the library entry shows. There is no \"output\" handle: connect_nodes refuses a source handle the referenced flow does not show. Target handles: \"input\", and \"<varInputNodeId>Text\" or \"<varInputNodeId>FileLink\" for each Data Input the library entry shows.",
   "inputSchema": {
     "type": "object",
     "properties": {
       "libraryId": {
         "type": "string",
-        "description": "ID of the library entry. Back's executor resolves the flow to run from it and refuses to run without it."
+        "description": "Id of the library entry. Both back's executor and the worker run the flow of this entry, so this is the field that picks the flow; neither runs the node without it."
       },
       "selectedFlow": {
         "type": "string",
-        "description": "Optional override of the flow to run: back's executor reads it before flowId. The editor never writes it on this node."
+        "description": "Read by the canvas only when flowId is empty; no engine runs it. The editor never writes it on this node. Set flowId instead."
       },
       "flowId": {
         "type": "string",
-        "description": "Id of the library entry's flow, not of the flow that holds this node. Back's executor runs it when selectedFlow is unset; the editor loads it to list the inputs and outputs. Set it to the flow of the entry named by libraryId."
+        "description": "Id of the library entry's flow, not of the flow that holds this node. The canvas copies it when the entry is added and reads it to draw the child's input and output handles and to run the node on its own; an agent run uses the flow of the entry named by libraryId. Set it to that same flow."
       },
       "textData": {
         "type": "object",
@@ -76,15 +76,27 @@ description: "References and executes a reusable flow from the shared library. T
         "additionalProperties": {"type": "boolean"}
       }
     },
-    "required": ["libraryId"]
+    "required": ["libraryId", "flowId"]
   },
   "outputSchema": {
     "type": "object",
-    "description": "One key per output node of the referenced flow, named by that node's id, holding its text; back's executor keeps only the outputs the library entry makes visible.",
-    "properties": {},
+    "description": "One key per Data Output the library entry shows, named by that node's id, holding its text, plus the run fields below.",
+    "properties": {
+      "errorMessage": {"type": ["string", "null"], "description": "Why the last call failed, or null after a call that succeeded."},
+      "lastExecutedAt": {"type": "string", "description": "ISO time of the last call. Written by back's executor only."},
+      "childRunId": {"type": "string", "description": "Run id of the run of the referenced flow. Written by the worker only, after a call that succeeded."},
+      "childFlowId": {"type": "string", "description": "Id of the flow that ran. Written by the worker only, after a call that succeeded."},
+      "childOutputs": {
+        "type": "object",
+        "description": "The same Data Output values as the top-level keys, grouped in one object. Written by the worker only, after a call that succeeded.",
+        "additionalProperties": {"type": "string"}
+      },
+      "nodeUsedTokens": {"type": "number", "description": "Tokens the referenced flow used. On back's executor, added up over every call."},
+      "nodeCost": {"type": "number", "description": "Cost of the referenced flow. On back's executor, added up over every call."}
+    },
     "additionalProperties": {
       "type": "string",
-      "description": "The text of the referenced flow's output node with this id."
+      "description": "The text of the referenced flow's Data Output with this id after the run. A Data Output that did not run, or a failed call, gives \"\". A hidden Data Output never carries a value from the run."
     }
   },
   "handles": {
