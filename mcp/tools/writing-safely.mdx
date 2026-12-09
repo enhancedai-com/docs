@@ -135,6 +135,7 @@ Returns:
 | `wrongEdgeTypes` | array | `{ edgeId, sourceHandle, expectedType, actualType }` — control/global edges not drawn as execution edges. |
 | `unverifiableEdges` | array | `{ edgeId, source, target, sourceHandle, targetHandle, reason }` — edges the write path accepted because the target node type accepts any handle, so the registry cannot confirm or deny the handle is valid. Present for visibility only; does not affect `ok`. |
 | `deprecatedNodes` | array | `{ nodeId, nodeType, edgeIds, reason }` — nodes whose type was removed from the product. They never run, and their edges carry nothing. `edgeIds` lists the edges that touch the node. Reported only: it does **not** affect `ok`. |
+| `callerHandles` | array | `{ edgeId, message }` — edges from or into an Agent Caller (`fluxBox`) or Library (`libraryNode`) whose handle is not a Data Output or Data Input of the agent it calls, so they carry nothing. `message` lists the valid handles. Reported only: it does **not** affect `ok`, so an agent with an old edge of this kind does not turn red. |
 
 #### How removed nodes affect the other checks
 

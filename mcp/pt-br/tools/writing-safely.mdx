@@ -139,6 +139,7 @@ Retorna:
 | `wrongEdgeTypes` | array | `{ edgeId, sourceHandle, expectedType, actualType }` — edges control/global que não foram desenhadas como edges de execução. |
 | `unverifiableEdges` | array | `{ edgeId, source, target, sourceHandle, targetHandle, reason }` — edges que o caminho de escrita aceitou porque o tipo de node de destino aceita qualquer handle, então o registro não consegue confirmar nem negar que o handle é válido. Presente só para visibilidade; não afeta `ok`. |
 | `deprecatedNodes` | array | `{ nodeId, nodeType, edgeIds, reason }` — nodes cujo tipo foi removido do produto. Eles nunca rodam, e as edges deles não carregam valor. `edgeIds` lista as edges que tocam o node. Apenas reportado: **não** afeta `ok`. |
+| `callerHandles` | array | `{ edgeId, message }` — edges que saem de ou entram em um Agent Caller (`fluxBox`) ou Library (`libraryNode`) com um handle que não é Data Output nem Data Input do agente chamado, então não carregam nada. `message` lista os handles válidos. Apenas reportado: **não** afeta `ok`, então um agente com uma edge antiga desse tipo não fica vermelho. |
 
 #### Como nodes removidos afetam as outras verificações
 

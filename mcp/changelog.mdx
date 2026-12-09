@@ -3,6 +3,41 @@ title: "Changelog"
 description: "What's new in the FluxPrompt MCP integration."
 ---
 
+## 2026-12-04 — A new node id starts with its type
+
+**`add_node` and `create_version` refuse a new node whose id does not start with its type and an underscore.**
+
+- The editor writes every node id as `<type>_…` (for example `scripting_1733061245123_0.4821`), and the
+  run reads a node's type from the start of its id. A node saved under another id, such as
+  `parse_json` for a `scripting` node, passed a wrong or empty value to the nodes it fed, with no error.
+- The `validation_error` names the prefix to use. The `globalStarter` keeps its own rule: its id
+  contains `flow-global-starter`.
+- `create_version` keeps every id the agent already has in any version with the same type, also when
+  that node's data changes, so an exported agent saves back to itself unchanged.
+- The older forms the product still writes are accepted for a new node: `command-text-node…` for
+  `commandTextNode` and `output-controller…` for `outputController`, so a copy of one of the example
+  agents a new account gets saves into another agent. See
+  [`add_node`](/mcp/tools/nodes-and-edges#add_node).
+
+## 2026-12-04 — Agent Caller and Library handles are checked
+
+**`connect_nodes` now refuses an Agent Caller or Library handle that the called agent does not have.**
+
+- An edge from an Agent Caller (`fluxBox`) or Library (`libraryNode`) carries a value only from the id
+  of a Data Output of the agent it calls. `connect_nodes`, `apply_batch` and `create_version` refuse
+  `output` and any other id with `validation_error`, and the message lists the valid handles.
+  Before, such an edge was saved and always carried an empty value. See
+  [Handle defaults](/mcp/tools/nodes-and-edges#handle-defaults).
+- A `targetHandle` `<id>Text` or `<id>FileLink` into one of them must name a Data Input of the called
+  agent.
+- When the called agent cannot be read with your token, the edge is written with a warning.
+- With no handles, a call from an Agent Caller or Library writes only the execution edge and returns a
+  warning. Into a terminal display node, it asks for an explicit `sourceHandle`.
+- **`check_agent_integrity`** adds `callerHandles`, which lists stored edges of this kind. It does not
+  change `ok`.
+- **`get_node_type`**: the `fluxBox` and `libraryNode` output schemas describe one key per Data Output
+  id. The `message` key they listed was never written. `libraryNode.flowId` is the referenced flow.
+
 ## 2026-11-18 — Scheduled runs read a six-field cron correctly
 
 **A schedule registered on Temporal Schedules now fires on the day and month you set.**
