@@ -114,6 +114,21 @@ dados, não ligações.
 | `unresolved` | boolean | `true` quando não foi possível determinar os handles deste tipo. |
 | `canContinueExecutionChain` | boolean | Se o tipo expõe um handle de origem que continua a cadeia de execução. Um `globalStarter` só pode conectar direto em um tipo em que isto é `true`. |
 
+<Note>
+  **Os handles do Agent Caller (`fluxBox`) e da Library (`libraryNode`) vêm do agente que eles chamam.**
+  O `get_node_type` os informa como `patterned`, porque os handles dependem desse agente, e ainda
+  lista `output` em `sourceHandles`. O `connect_nodes` confere cada handle com o agente chamado:
+
+  - Os handles de origem são `outputFlow` (só ordem de execução) e o id de cada Data Output
+    (`outputObjectNode`) do agente chamado. Na Library, só contam os Data Outputs que a entrada da
+    biblioteca mostra. Não existe handle `output`.
+  - Os handles de destino são `input`, `sessionId` (só no Agent Caller) e `<id>Text` ou `<id>FileLink`
+    para cada Data Input (`varInputNode`) do agente chamado.
+  - Um handle que o agente chamado não tem é recusado com `validation_error`, e a mensagem lista os
+    handles válidos. Leia o agente chamado com `get_agent` para achar os ids.
+  - Quando o seu token não consegue ler o agente chamado, a edge é gravada e o resultado traz um aviso.
+</Note>
+
 <Warning>
   **Respeite o `enum` quando o campo declarar um.** Leia o `enum` do campo no `inputSchema` e nunca
   chute um valor que pareça plausível, como `"default"`. Um valor fora da lista é gravado mesmo
@@ -421,13 +436,13 @@ nodes empilhavam todos no mesmo ponto. Omitir `position` é mais simples e melho
 
 ```json
 // requisição — sem position
-{ "agentId": "d2c2…", "node": { "id": "textgen_1", "type": "commandTextNode",
+{ "agentId": "d2c2…", "node": { "id": "commandTextNode_1", "type": "commandTextNode",
   "data": { "prompt": "Summarise the input", "aiModel": "gpt-4o", "aiSystem": "openai" } },
   "dryRun": false, "idempotencyKey": "add-textgen-1" }
 
 // resposta — posição resolvida
 { "dryRun": false, "applied": true, "placementAdjusted": true,
-  "diff": { "added": [ { "id": "textgen_1", "type": "commandTextNode",
+  "diff": { "added": [ { "id": "commandTextNode_1", "type": "commandTextNode",
     "position": { "x": 435, "y": -240 }, "width": 825, "height": 789 } ], "updated": [], "removed": [] } }
 ```
 
@@ -439,6 +454,15 @@ embutir `{{<nodeId>.<key>}}`, e em tempo de execução o runtime substitui isso 
 para a `<key>` (normalmente `text`) antes de o node executar. Nem todo campo suporta isso: leia a
 descrição de cada campo no [`get_node_type`](#get_node_type) antes de contar com isso. A mesma sintaxe
 funciona no `patch` do [`update_node`](#update_node).
+
+<Warning>
+  O id de todo nó, exceto o de um `globalStarter`, **precisa** começar com o tipo dele e um sublinhado,
+  como o editor escreve (por exemplo `scripting_1733061245123_0.4821` para um nó `scripting`). A
+  execução lê o tipo do nó no começo do id, então qualquer outro id é recusado com `validation_error`, e
+  a mensagem diz qual prefixo usar. Duas formas antigas que o produto ainda escreve também são aceitas:
+  `command-text-node…` para `commandTextNode` e `output-controller…` para `outputController`. A regra
+  também vale quando o `update_node` muda o tipo de um nó.
+</Warning>
 
 <Warning>
   O id de um node `globalStarter` **precisa** conter a substring literal `flow-global-starter` (ex.:
@@ -538,12 +562,18 @@ Omitindo os dois handles, o servidor escolhe conforme os tipos de node. Ele só 
 | Destino é node terminal de exibição (`outputObjectNode`, `richTextBox`) | A saída de dado da origem: o primeiro entre `output`, `textOutput`, `contentOut` que ela tiver | `input` |
 | Qualquer outro caso | `outputFlow`, se o tipo de origem tiver | `input`, se o tipo de destino tiver |
 
-Dois casos exigem um handle explícito:
+Três casos exigem um handle explícito:
 
 - A partir de um `conditionNode`, passe `sourceHandle` — `conditionHandle-T{n}`/`conditionHandle-F{n}`
   para condições SWITCH, ou `outputHandle-0`/`outputHandle-1` para condições booleanas.
 - Para dentro de um node `nodesAdd`, passe `targetHandle` — `nodesInput` (payload de lista de nodes)
   ou `edgesInput` (payload de lista de edges).
+- A partir de um Agent Caller (`fluxBox`) ou Library (`libraryNode`) para um node terminal de exibição,
+  passe `sourceHandle` — o id de um Data Output do agente chamado.
+
+A partir de um Agent Caller ou Library para qualquer outro node, uma chamada sem handles grava só a
+edge de execução (`outputFlow` para `input`) e retorna um aviso. Para passar um valor, chame
+`connect_nodes` de novo com `sourceHandle` igual a um id de Data Output do agente chamado.
 
 ## `disconnect_nodes`
 
@@ -557,7 +587,7 @@ adicionou. Leia `diff.edgesRemoved` / `diff.updated` para saber exatamente o que
 
 - *"Adicione um gerador de texto de IA e um node de output no agente d2c2… e conecte os dois"*
 - *"Quais campos o node webSearch aceita?"*
-- *"Desconecte a edge entre textgen_1 e output_1"*
+- *"Desconecte a edge entre commandTextNode_1 e outputObjectNode_1"*
 
 ## Relacionados
 

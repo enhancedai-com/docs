@@ -17,6 +17,41 @@ description: "Novidades na integração MCP do FluxPrompt."
   passa todas as entradas quando a memória tem menos de X.
 - A memória própria do Text Generator mantém `Load X Entries from Index`.
 
+## 2026-12-04 — O id de um nó novo começa com o tipo dele
+
+**O `add_node` e o `create_version` recusam um nó novo cujo id não começa com o tipo dele e um sublinhado.**
+
+- O editor escreve o id de todo nó como `<tipo>_…` (por exemplo `scripting_1733061245123_0.4821`), e a
+  execução lê o tipo do nó no começo do id. Um nó salvo com outro id, como `parse_json` para um nó
+  `scripting`, passava um valor errado ou vazio para os nós seguintes, sem nenhum erro.
+- O `validation_error` diz qual prefixo usar. O `globalStarter` mantém a regra dele: o id contém
+  `flow-global-starter`.
+- O `create_version` mantém todo id que o agente já tem em qualquer versão com o mesmo tipo, mesmo
+  quando os dados do nó mudam, então um agente exportado salva de volta nele mesmo sem mudança.
+- As formas antigas que o produto ainda escreve são aceitas para um nó novo: `command-text-node…` para
+  `commandTextNode` e `output-controller…` para `outputController`, então uma cópia de um dos agentes de
+  exemplo que uma conta nova recebe salva em outro agente. Veja
+  [`add_node`](/mcp/pt-br/tools/nodes-and-edges#add_node).
+
+## 2026-12-04 — Handles do Agent Caller e da Library são conferidos
+
+**O `connect_nodes` agora recusa um handle de Agent Caller ou Library que o agente chamado não tem.**
+
+- Uma edge que sai de um Agent Caller (`fluxBox`) ou Library (`libraryNode`) só carrega valor a partir
+  do id de um Data Output do agente chamado. `connect_nodes`, `apply_batch` e `create_version` recusam
+  `output` e qualquer outro id com `validation_error`, e a mensagem lista os handles válidos. Antes,
+  essa edge era salva e sempre carregava um valor vazio. Veja
+  [Nodes e edges](/mcp/pt-br/tools/nodes-and-edges).
+- Um `targetHandle` `<id>Text` ou `<id>FileLink` para um deles precisa nomear um Data Input do agente
+  chamado.
+- Quando o seu token não consegue ler o agente chamado, a edge é gravada com um aviso.
+- Sem handles, uma chamada a partir de um Agent Caller ou Library grava só a edge de execução e
+  retorna um aviso. Para um node terminal de exibição, ela pede um `sourceHandle` explícito.
+- **`check_agent_integrity`** ganha `callerHandles`, que lista edges gravadas desse tipo. Não muda `ok`.
+- **`get_node_type`**: os output schemas de `fluxBox` e `libraryNode` descrevem uma chave por id de
+  Data Output. A chave `message` que eles listavam nunca era gravada. `libraryNode.flowId` é o fluxo
+  referenciado.
+
 ## 2026-11-18 — Execuções agendadas leem cron de seis campos corretamente
 
 **Um agendamento registrado nos Temporal Schedules agora dispara no dia e no mês que você definiu.**
