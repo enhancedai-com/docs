@@ -101,7 +101,7 @@ Each message has a `role` and a `content`. The `content` is a string or an array
 
 - Any other block type returns `400` with the Anthropic error type `invalid_request_error` and a message such as `unsupported user content block 'document'`.
 - A `tool_result` block answers the `tool_use` block with the same id. `content` is a string or an array of text blocks. When `is_error` is `true`, FluxPrompt prefixes the result with `Error: `.
-- Images follow the same rules as [Chat completions](/main-api/specific-features/completions-api/chat-completions#content-parts): an `https` URL or a base64 image of at most 20 MB, in a user message, on a model that accepts images.
+- Images follow the same rules as [Chat completions](/main-api/specific-features/completions-api/chat-completions#content-parts): an `https` URL or a base64 image of at most 20 MB, in a user message, on a model that accepts images. Jev takes images under its own limits, PNG or JPEG of at most 16 MB in the last user message, including the two cases that return a generic error: see [Images with Jev](/main-api/specific-features/completions-api/chat-completions#images-with-jev).
 - The [limits of Chat completions](/main-api/specific-features/completions-api/chat-completions#limits) apply to the translated request. Each `tool_result` block counts as its own message.
 
 ### Tools
@@ -308,7 +308,7 @@ The error `type` follows the HTTP status:
 
 | HTTP | `error.type` | Cause |
 | --- | --- | --- |
-| `400` | `invalid_request_error` | Invalid body, unknown model, unsupported block, unsupported tool type, images or tools on a model that does not support them, or a context overflow. |
+| `400` | `invalid_request_error` | Invalid body, unknown model, unsupported block, unsupported tool type, images or tools on a model that does not support them, an image that breaks a Jev limit, or a context overflow. |
 | `401` | `authentication_error` | Missing or invalid API key. |
 | `402` | `billing_error` | No active subscription or no remaining credits. |
 | `403` | `permission_error` | The model is disabled for your company or space. |
