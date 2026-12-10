@@ -16,7 +16,7 @@ SuperChat reads this text word for word in its system prompt.
 File Save — Saves generated files like images, audio, or documents to storage.
 FIELDS:
 - Configured via settings. Receives file data from upstream.
-TIP: Typically placed after image/voice/music generators to persist their output.
+TIP: Typically placed after image/voice/music generators to persist their output. Never set the Google Drive folder id yourself: leave it empty (My Drive root) or ask the user to choose the folder with the Drive Picker in the node.
 ```
 
 ## Specification
@@ -66,7 +66,7 @@ TIP: Typically placed after image/voice/music generators to persist their output
       },
       "selectedFolderDoc": {
         "type": "string",
-        "description": "Google Drive folder ID the files are saved into. Optional — if empty or missing, files land in the authenticated user's My Drive root. Picked in the node UI from the authenticated user's Drive folders."
+        "description": "Google Drive folder ID the files are saved into. Optional — if empty or missing, files land in the authenticated user's My Drive root. Choose it with the Drive Picker in the node. Only a folder the user chose with the Drive Picker, or one the app created, can be used; a typed id or one copied from a URL fails."
       }
     },
     "required": ["files"]
