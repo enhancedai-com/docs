@@ -42,8 +42,8 @@ description: "Todas as variáveis de ambiente que o back lê, agrupadas por áre
 |---|---|---|
 | AUTH_JWT_SECRET | Obrigatória | assina e valida os JWTs de sessão (HTTP e socket); no mínimo 32 caracteres, um valor por ambiente; a API não sobe sem ela, e trocá-la desloga todo mundo |
 | JWT_SECRET | Opcional | chave reserva da criptografia de credenciais quando `INTEGRATIONS_ENCRYPTION_KEY` não está definida; não assina sessões |
-| GOOGLE_LOGIN_CLIENT_ID | Obrigatória | login OAuth Google |
-| GOOGLE_LOGIN_CLIENT_SECRECT | Obrigatória | secret do login Google (typo no nome — não corrigir de leve, é breaking change) |
+| GOOGLE_LOGIN_CLIENT_ID | Sem uso | Cliente OAuth Google legado. Nenhum código lê desde a task 868k8txwa; conexão, renovação de token e Gmail usam `GOOGLE_SHEET_CLIENT_ID`. Ainda listada no `.env.example` |
+| GOOGLE_LOGIN_CLIENT_SECRECT | Sem uso | Secret do cliente OAuth Google legado (typo no nome). Nenhum código lê desde a task 868k8txwa |
 | APPLE_CLIENT_ID | Obrigatória | Sign in with Apple |
 | APPLE_TEAM_ID | Obrigatória | Sign in with Apple |
 | APPLE_KEY_ID | Obrigatória | Sign in with Apple |
@@ -72,8 +72,8 @@ description: "Todas as variáveis de ambiente que o back lê, agrupadas por áre
 | HUBSPOT_STRIPE_KEY | Obrigatória | chave Stripe usada no billing via HubSpot |
 | SHOPIFY_CLIENT_ID | Obrigatória | integração Shopify |
 | SHOPIFY_CLIENT_SECRET_ID | Obrigatória | integração Shopify |
-| GOOGLE_SHEET_CLIENT_ID | Obrigatória | OAuth Google Sheets |
-| GOOGLE_SHEET_CLIENT_SECRET | Obrigatória | OAuth Google Sheets |
+| GOOGLE_SHEET_CLIENT_ID | Obrigatória | Cliente OAuth de conexão do Google: conexão, renovação de token (editor e `/worker/refresh-oauth-token`), Pull/Push Data e envio pelo Gmail |
+| GOOGLE_SHEET_CLIENT_SECRET | Obrigatória | Secret do cliente OAuth de conexão do Google |
 | GOOGLE_SHEET_REDIRECT_URL | Obrigatória | redirect OAuth Google Sheets |
 | FRONTEND_OAUTH_CALLBACK_BASE | Obrigatória | base de callback (Zapier/WordPress/MCP) |
 | INTEGRATIONS_ENCRYPTION_KEY | Obrigatória | criptografa credenciais de integrações salvas — precisa bater com o valor do `worker` |

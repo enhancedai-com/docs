@@ -42,8 +42,8 @@ description: "Every environment variable the back reads, grouped by area, with w
 |---|---|---|
 | AUTH_JWT_SECRET | Required | signs and verifies session JWTs (HTTP and socket); at least 32 chars, one value per environment; the API refuses to boot without it, and changing it signs every user out |
 | JWT_SECRET | Optional | fallback key for credentials encryption when `INTEGRATIONS_ENCRYPTION_KEY` is unset; does not sign sessions |
-| GOOGLE_LOGIN_CLIENT_ID | Required | Google OAuth login |
-| GOOGLE_LOGIN_CLIENT_SECRECT | Required | Google OAuth login secret (typo in name — don't fix casually, it's a breaking change) |
+| GOOGLE_LOGIN_CLIENT_ID | Unused | Legacy Google OAuth client. No code reads it since task 868k8txwa; Google connect, refresh and Gmail use `GOOGLE_SHEET_CLIENT_ID`. Still listed in `.env.example` |
+| GOOGLE_LOGIN_CLIENT_SECRECT | Unused | Legacy Google OAuth client secret (typo in name). No code reads it since task 868k8txwa |
 | APPLE_CLIENT_ID | Required | Sign in with Apple |
 | APPLE_TEAM_ID | Required | Sign in with Apple |
 | APPLE_KEY_ID | Required | Sign in with Apple |
@@ -72,8 +72,8 @@ description: "Every environment variable the back reads, grouped by area, with w
 | HUBSPOT_STRIPE_KEY | Required | Stripe key used in the HubSpot billing flow |
 | SHOPIFY_CLIENT_ID | Required | Shopify integration |
 | SHOPIFY_CLIENT_SECRET_ID | Required | Shopify integration |
-| GOOGLE_SHEET_CLIENT_ID | Required | Google Sheets OAuth |
-| GOOGLE_SHEET_CLIENT_SECRET | Required | Google Sheets OAuth |
+| GOOGLE_SHEET_CLIENT_ID | Required | Google connect OAuth client: connect, token refresh (editor and `/worker/refresh-oauth-token`), Pull/Push Data and Gmail send |
+| GOOGLE_SHEET_CLIENT_SECRET | Required | Secret of the Google connect OAuth client |
 | GOOGLE_SHEET_REDIRECT_URL | Required | Google Sheets OAuth redirect |
 | FRONTEND_OAUTH_CALLBACK_BASE | Required | callback base for Zapier/WordPress/MCP |
 | INTEGRATIONS_ENCRYPTION_KEY | Required | encrypts stored integration credentials — must match `worker`'s value |

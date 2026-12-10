@@ -15,10 +15,11 @@ SuperChat reads this text word for word in its system prompt.
 ```markdown superchat-guide
 Push Data — Writes data to Google (Sheets, Docs, Slides, Raw Files) or Microsoft (Excel, Word, PowerPoint, Raw Files).
 FIELDS:
-- selectedFolderDoc: Target Google Drive folder for a new Google Doc or an uploaded file.
+- spreadsheet / docs / presentationId: The existing Google file to write to.
+- selectedFolderDoc: Google Drive folder for a new Google Doc or an uploaded file. Empty uses the Drive root.
 - newDocumentName: Name for a newly created document.
 - name: Title of the new Google Sheets worksheet (when sheets is "new").
-TIP: Creates or updates documents in the specified folder.
+TIP: Never set a Google file or folder id yourself or copy one from a Google URL. The app only reaches Google files and folders that the user chose with the Drive Picker in the node or that the app created, so a typed id fails at run time. Leave them empty and ask the user to choose them in the node. For a new Google Doc, leave docs empty and set newDocumentName: the app creates the document, so it can write to it. Google Slides has no picker in Push Data: the presentation must be one the user already chose in a Pull Data node.
 ```
 
 ## Specification
@@ -58,7 +59,7 @@ TIP: Creates or updates documents in the specified folder.
           }
         }
       },
-      "spreadsheet": {"type": "string", "description": "google Sheets only — spreadsheet id. The run writes nothing when it is empty."},
+      "spreadsheet": {"type": "string", "description": "google Sheets only — spreadsheet id. The run writes nothing when it is empty. Only a spreadsheet the user chose with the Drive Picker in the node, or one the app created, can be written; a typed id or one copied from a URL fails. Leave it empty for the user to choose."},
       "sheets": {
         "type": ["number", "string"],
         "description": "google Sheets only — worksheet (tab) id, or \"new\" to create a worksheet named by name or sheetNameData. The text is appended to it."
@@ -81,7 +82,7 @@ TIP: Creates or updates documents in the specified folder.
       },
       "docs": {
         "type": "string",
-        "description": "google Docs only — existing document id. Omit to create a new one via newDocumentName."
+        "description": "google Docs only — existing document id. Omit to create a new one via newDocumentName. Only a document the user chose with the Drive Picker in the node, or one the app created, can be written; a typed id or one copied from a URL fails."
       },
       "newDocumentName": {
         "type": "string",
@@ -89,7 +90,7 @@ TIP: Creates or updates documents in the specified folder.
       },
       "selectedFolderDoc": {
         "type": "string",
-        "description": "google Docs and google Raw Files — Google Drive folder id for a newly created document or an uploaded file. Empty uses the Drive root."
+        "description": "google Docs and google Raw Files — Google Drive folder id for a newly created document or an uploaded file. Empty uses the Drive root. Only a folder the user chose with the Drive Picker in the node can be used; a typed id or one copied from a URL fails. Leave it empty for the user to choose."
       },
       "selectedPushDataOption": {
         "type": "string",
@@ -105,7 +106,7 @@ TIP: Creates or updates documents in the specified folder.
       },
       "presentationId": {
         "type": "string",
-        "description": "google Slides only — presentation id. The run writes nothing when it is empty."
+        "description": "google Slides only — presentation id. The run writes nothing when it is empty. Push Data has no Drive Picker for Slides, and the app can only write a presentation the user already chose with the Drive Picker (for example in a Pull Data node) or one the app created; any other id fails."
       },
       "slideContent": {
         "type": "string",

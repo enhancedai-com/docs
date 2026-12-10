@@ -11,7 +11,8 @@ description: "Todas as variáveis de ambiente que o front lê, do front/.env.exa
 | VITE_API_URL_PRODUCTION | Opcional | URL alternativa de prod para chats assistentes |
 | VITE_MCP_SERVER_URL | Obrigatória (na prática) | URL base do mcp-server, usada em `mcp-authorize.html` (asset estático, fora do `src/`) pra montar o link de callback pós-consentimento. Tem fallback `\|\| ''` então não quebra o build, mas a tela de consentimento OAuth do MCP redireciona pra uma URL quebrada sem ela — é o bug do "OAuth url invalid" |
 | VITE_YJS_SIGNALING_URL | Opcional | sinalização Yjs (colaboração no Form Builder) |
-| VITE_GOOGLE_CLIENT_ID | Opcional | login OAuth Google |
+| VITE_GOOGLE_CLIENT_ID | Opcional | Cliente OAuth Google para login e conexão do Google. O número do projeto também é o app id do Drive Picker |
+| VITE_GOOGLE_PICKER_API_KEY | Opcional | Chave de navegador do Google Drive Picker no Pull Data, Push Data e File Save. Definida em todos os `cicd-*.yaml`; o Picker só chama `setDeveloperKey` quando ela está definida |
 | VITE_APPLE_CLIENT_ID | Opcional | Apple Sign-In |
 | VITE_PUBLISHABLE_KEY | Opcional | publishable key do Stripe |
 | VITE_GA_TRACKING_ID | Opcional | Google Analytics 4 |

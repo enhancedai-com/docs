@@ -30,26 +30,24 @@ Os nós Pull Data e Push Data compartilham um dropdown **Provider** com dois val
 
 ### Autenticação e escopos
 
-A conexão usa o cliente OAuth de login do Google (env `GOOGLE_LOGIN_CLIENT_ID` / `GOOGLE_LOGIN_CLIENT_SECRECT`), com consentimento para escopos amplos de dados pelo card de conexão do Google. O card usa `useGoogleLogin` de `@react-oauth/google` com `flow: 'auth-code'`. Em caso de sucesso, o card envia o código de autorização para `POST /auth/google-get-refresh-token`. A rota exige um JWT, troca o código e armazena os tokens na entidade `User` do usuário autenticado como `googleAccessToken` e `googleRefreshToken`. Ela retorna só o access token, a expiração dele e o e-mail da conta Google; o refresh token nunca chega ao navegador. `GET /auth/me` informa a conexão como `googleConnected` e não retorna nenhum dos tokens.
+A conexão usa o cliente OAuth de conexão do Google (env `GOOGLE_SHEET_CLIENT_ID` / `GOOGLE_SHEET_CLIENT_SECRET`, projeto `fluxprompt`), com consentimento para um conjunto mínimo de escopos pelo card de conexão do Google. O card usa `useGoogleLogin` de `@react-oauth/google` com `flow: 'auth-code'`. Em caso de sucesso, o card envia o código de autorização para `POST /auth/google-get-refresh-token`. A rota exige um JWT, troca o código e armazena os tokens na entidade `User` do usuário autenticado como `googleAccessToken` e `googleRefreshToken`. Ela retorna só o access token, a expiração dele e o e-mail da conta Google; o refresh token nunca chega ao navegador. `GET /auth/me` informa a conexão como `googleConnected` e não retorna nenhum dos tokens.
 
-Os escopos solicitados são:
+Os escopos solicitados são (`front/src/components/GoogleSheetsIntegration/google-connect-scope.ts`):
 
 ```text Connect scopes
-https://www.googleapis.com/auth/spreadsheets
-https://www.googleapis.com/auth/drive
 https://www.googleapis.com/auth/drive.file
-https://www.googleapis.com/auth/drive.readonly
-https://www.googleapis.com/auth/spreadsheets.readonly
-https://www.googleapis.com/auth/documents
-https://www.googleapis.com/auth/documents.readonly
-https://www.googleapis.com/auth/presentations
-https://www.googleapis.com/auth/presentations.readonly
 https://www.googleapis.com/auth/gmail.send
 ```
 
+Com `drive.file`, o FluxPrompt só acessa os arquivos e pastas do Google que o usuário escolheu com o Google Drive Picker em um nó, ou que o próprio FluxPrompt criou. Um ID de arquivo digitado à mão ou copiado de uma URL do Google não é acessível, e a execução falha. O Picker (`front/src/components/GoogleDrivePicker/`) roda no navegador com o access token e a chave de navegador `VITE_GOOGLE_PICKER_API_KEY`.
+
+<Warning>
+O release da task 868k8txwa apagou todos os tokens Google armazenados (migration `1796700000000-ClearLegacyGoogleOauthTokens`). Cada usuário conecta o Google de novo uma vez, e um nó que apontava para um arquivo escolhido antes do Picker precisa que o arquivo seja escolhido de novo.
+</Warning>
+
 ### Renovação do token na execução
 
-Quando um flow roda, o `flux.service` verifica se ele contém um nó Pull Data ou Push Data com o provedor Google. Se contiver, e o usuário tiver um `googleRefreshToken`, ele monta um `OAuth2Client` com as credenciais do cliente de login, define o refresh token armazenado, chama `refreshAccessToken()` e injeta o access token novo nos executores de pull/push como `context.accessToken`. No editor, o app obtém um access token novo em `POST /auth/google-access-token` (JWT), que renova o refresh token armazenado no servidor e retorna só `access_token` e `expiry_date`. O app chama essa rota na inicialização quando `googleConnected` é true, e os nós Pull Data, Push Data e File Save a chamam quando o token deles deixa de ser válido; eles validam o access token em `https://oauth2.googleapis.com/tokeninfo`. A rota legada `POST /auth/google-refresh-token` também exige um JWT e renova apenas o token armazenado de quem chama.
+Quando um flow roda, os módulos Pull Data, Push Data e File Save do worker obtêm um access token do Google pelo `TokenProviderService`, que chama a rota do back `POST /worker/refresh-oauth-token` com o ID do usuário e `provider: 'google'`. O back monta um `OAuth2Client` com as credenciais do cliente de conexão do Google, renova o `googleRefreshToken` armazenado do usuário e retorna o access token. No editor, o app obtém um access token novo em `POST /auth/google-access-token` (JWT), que renova o refresh token armazenado no servidor e retorna só `access_token` e `expiry_date`. O app chama essa rota na inicialização quando `googleConnected` é true, e os nós Pull Data, Push Data e File Save a chamam quando o token deles deixa de ser válido; eles validam o access token em `https://oauth2.googleapis.com/tokeninfo`. A rota legada `POST /auth/google-refresh-token` também exige um JWT e renova apenas o token armazenado de quem chama.
 
 ### Módulos de pull e push
 
@@ -58,7 +56,7 @@ Quando um flow roda, o `flux.service` verifica se ele contém um nó Pull Data o
 
 ### Módulo avulso do Google Sheets
 
-Um módulo separado e tarifado (`back/src/app-api/google_sheets/`) oferece um seletor de arquivos do Drive e leitura/escrita de planilhas usando o próprio cliente OAuth (`GOOGLE_SHEET_CLIENT_ID`, `GOOGLE_SHEET_CLIENT_SECRET`, `GOOGLE_SHEET_REDIRECT_URL`) e cobra o uso pelo produto `google-sheets`. Ele é diferente dos nós de flow Pull Data / Push Data descritos aqui.
+Um módulo separado e tarifado (`back/src/app-api/google_sheets/`) oferece um seletor de arquivos do Drive e leitura/escrita de planilhas usando o mesmo cliente OAuth de conexão do Google (`GOOGLE_SHEET_CLIENT_ID`, `GOOGLE_SHEET_CLIENT_SECRET`, `GOOGLE_SHEET_REDIRECT_URL`) e cobra o uso pelo produto `google-sheets`. Ele é diferente dos nós de flow Pull Data / Push Data descritos aqui.
 
 ### OCR do Document AI
 
@@ -70,10 +68,10 @@ O nó de e-mail/saída envia pelo Gmail do usuário quando `useFromPersonalGmail
 
 ## Pré-requisitos e credenciais
 
-O Google é uma integração OAuth de um clique. Não há API keys para colar manualmente. Você autoriza o FluxPrompt com sua conta Google pelo card de conexão, que abre a tela de consentimento do Google e solicita os escopos de dados listados acima (Sheets, Drive, Docs, Slides e envio pelo Gmail, incluindo as variantes somente leitura).
+O Google é uma integração OAuth de um clique. Não há API keys para colar manualmente. Você autoriza o FluxPrompt com sua conta Google pelo card de conexão, que abre a tela de consentimento do Google e solicita os dois escopos listados acima: `drive.file`, para os arquivos que você escolhe com o Drive Picker ou que o FluxPrompt cria, e `gmail.send`.
 
 <Info>
-A tela de consentimento mostra acesso ao Google Docs e ao Sheets; o conjunto de escopos por trás também cobre Drive, Slides e envio pelo Gmail. Conceda todos os escopos solicitados para que todos os serviços de Pull Data e Push Data funcionem e o envio pelo Gmail fique disponível.
+Conceda os dois escopos solicitados. Sem `drive.file`, nenhum serviço de Pull Data, Push Data ou File Save funciona; sem `gmail.send`, o envio pelo Gmail falha.
 </Info>
 
 ## Como conectar no FluxPrompt
@@ -89,7 +87,7 @@ Adicione um nó **Pull Data** para ler do Google ou um nó **Push Data** para es
 Defina **Provider** como **Google** e escolha um serviço em **Data Type**. O Pull Data oferece Google Sheets, Google Docs e Google Slides. O Push Data oferece Google Sheets, Google Docs, Google Slides e Raw Files.
 </Step>
 <Step title="Configure e execute">
-Preencha os campos do serviço (descritos abaixo) e execute o nó. Use **Refresh Google** no nó para trazer documentos, planilhas ou apresentações criados recentemente.
+Escolha o arquivo com o botão **Choose spreadsheet from Drive**, **Choose document from Drive** ou **Choose presentation from Drive**, preencha os campos do serviço (descritos abaixo) e execute o nó. As listas do nó mostram só os arquivos que o FluxPrompt consegue acessar: os que você já escolheu com o Picker e os que o FluxPrompt criou. **Refresh Google** recarrega essas listas; ele não traz outros arquivos do Drive.
 </Step>
 </Steps>
 
@@ -107,7 +105,7 @@ Lê os valores das células de uma planilha e os retorna como linhas separadas p
 
 | Campo | Tipo | Descrição |
 |---|---|---|
-| spreadsheet | Select (com busca) | A planilha a ler. A lista inclui planilhas do seu Drive e de drives compartilhados. |
+| spreadsheet | Select (com busca) e Picker | A planilha a ler. Escolha com **Choose spreadsheet from Drive**; a lista mostra só as planilhas que o FluxPrompt já consegue acessar. |
 | sheets | Select (com busca) | A aba dentro da planilha selecionada. |
 | rangeFilter | Texto (notação A1) | Opcional. "Select Area (Optional)", placeholder `A1:Z40`. Aceita um intervalo de células (`A1:B2`), um intervalo de colunas (`A:B`) ou um intervalo de linhas (`1:5`). Intervalos separados por vírgula são lidos e unidos. Vazio significa a aba inteira. |
 
@@ -117,7 +115,7 @@ Lê o texto de um Google Doc, o documento inteiro ou um intervalo de parágrafos
 
 | Campo | Tipo | Descrição |
 |---|---|---|
-| docs | Select (com busca) | O documento a ler. |
+| docs | Select (com busca) e Picker | O documento a ler. Escolha com **Choose document from Drive**; a lista mostra só os documentos que o FluxPrompt já consegue acessar. |
 | docsType | Select | `fullContent` ("Full Document") ou `pullCert` ("Pull Certain Paragraphs"). O padrão é o documento completo. |
 | paragraphStart | Número | Obrigatório quando `docsType` é `pullCert`. Primeiro parágrafo (número positivo). |
 | paragraphEnd | Número | Obrigatório quando `docsType` é `pullCert`. Último parágrafo (número positivo). |
@@ -128,7 +126,7 @@ Lê uma apresentação (opcionalmente um subconjunto de slides) e retorna os dad
 
 | Campo | Tipo | Descrição |
 |---|---|---|
-| presentationId | Select | A apresentação, escolhida entre as apresentações encontradas no seu Drive. |
+| presentationId | Select e Picker | A apresentação a ler. Escolha com **Choose presentation from Drive**; a lista mostra só as apresentações que o FluxPrompt já consegue acessar. |
 | slidesFilter | Texto | Opcional. "Select Area (Optional)", placeholder `Select slides [1, 2-5, 8]`. Aceita números de slides avulsos e intervalos, separados por vírgula. Os números dos slides começam em 1. Vazio significa todos os slides. |
 
 ### Sheets e Docs públicos (sem conexão)
@@ -147,7 +145,7 @@ Os Sheets públicos são lidos no navegador com uma API key do Google embutida. 
 
 ## Referência de push
 
-O nó Push Data escreve dados do seu flow no Google. Escolha um **Data Type** (serviço do Google) e conecte os dados a escrever no campo **Data** / **Text Input** / **File Input** do nó (conforme o serviço). Para Sheets e Docs, você também pode escolher uma **Folder** do Drive ao criar um arquivo novo.
+O nó Push Data escreve dados do seu flow no Google. Escolha um **Data Type** (serviço do Google) e conecte os dados a escrever no campo **Data** / **Text Input** / **File Input** do nó (conforme o serviço). Para Sheets e Docs, escolha o arquivo de destino com o Drive Picker. Para um Doc novo ou um upload de Raw Files, escolha a pasta do Drive com **Choose folder from Drive**.
 
 ### Google Sheets
 
@@ -156,7 +154,7 @@ Acrescenta linhas a uma aba, ou cria uma aba nova e acrescenta nela. O texto rec
 | Campo | Tipo | Descrição |
 |---|---|---|
 | textContent | Texto (handle: `textContent`) | Os dados a enviar. "Connect data into Google Docs or Google Sheets". |
-| spreadsheet | Select (com busca) | A planilha de destino. |
+| spreadsheet | Select (com busca) e Picker | A planilha de destino. Escolha com **Choose spreadsheet from Drive**. |
 | sheets | Select (com busca) | A aba de destino, ou **Create New Sheet** (`new`) para adicionar uma aba. |
 | name | Texto (handle: `sheetName`) | "New Sheet Name". Usado quando `sheets` é `new`. Um sufixo numérico é adicionado se o nome já existir. |
 
@@ -167,8 +165,8 @@ Insere texto em um documento existente em uma posição escolhida, ou cria um do
 | Campo | Tipo | Descrição |
 |---|---|---|
 | textContent | Texto (handle: `textContent`) | Os dados a enviar. |
-| docs | Select (com busca) | O documento de destino. Fica oculto quando uma pasta é selecionada para um documento novo. |
-| folders | Select (com busca) | "Select Document Folder". A pasta do Drive para um documento novo (`selectedFolderDoc`). |
+| docs | Select (com busca) e Picker | O documento de destino. Escolha com **Choose document from Drive**. Fica oculto quando uma pasta é selecionada para um documento novo. |
+| folders | Select (com busca) e Picker | "Select Document Folder". A pasta do Drive para um documento novo (`selectedFolderDoc`). Escolha com **Choose folder from Drive**. |
 | newDocumentName | Texto | "New Document Name". Usado quando nenhum documento existente é selecionado. |
 | selectedPushDataOption | Select | Onde inserir em um documento existente. Veja as opções abaixo. O padrão é End of document. |
 | specifiedPage | Número | O número da página, usado quando a opção é "After a specific page". |
@@ -194,7 +192,7 @@ Aplica requisições da Slides API a uma apresentação existente. O texto conec
 | Campo | Tipo | Descrição |
 |---|---|---|
 | slideContent | Texto (handle: `slideContent`) | "Text Input". Um objeto JSON com um array `requests`, repassado diretamente para a API `batchUpdate` do Slides. |
-| presentationId | Texto | "Presentation ID". O ID da apresentação de destino. |
+| presentationId | Texto | "Presentation ID". O ID da apresentação de destino. O Push Data não tem Drive Picker para Slides: o ID só funciona para uma apresentação que você já escolheu com o Picker (por exemplo, em um nó Pull Data). Qualquer outro ID falha. |
 | selectedSlideOption | Select | Só "Append to end" está disponível. |
 
 {/* TODO: verify whether the Google Slides push expects a raw Slides API batchUpdate `requests` payload from upstream nodes, since the form passes `JSON.parse(...).requests` through unchanged. */}
@@ -207,7 +205,7 @@ Envia um ou mais arquivos para o Drive a partir de URLs.
 |---|---|---|
 | fileUrl | Texto (handle: `fileUrl`) | "File Input". Uma ou mais URLs de arquivos para baixar e enviar. Cada valor conectado é enviado. |
 | fileName | Texto (handle: `fileName`) | "New File Name". Opcional. O padrão é `Raw File <uuid>` quando omitido. |
-| folders | Select (com busca) | "Select Document Folder". A pasta do Drive de destino (`selectedFolderDoc`). Opcional; sem ela, o envio vai para a raiz do Drive. |
+| folders | Select (com busca) e Picker | "Select Document Folder". A pasta do Drive de destino (`selectedFolderDoc`). Escolha com **Choose folder from Drive**. Opcional; sem ela, o envio vai para a raiz do Drive. |
 
 ### Enviar e-mail pelo Gmail
 
@@ -220,11 +218,15 @@ O envio pelo Gmail exige uma conta Google conectada com um refresh token armazen
 ## Solução de problemas
 
 <Accordion title="O token expirou ou o nó pede para você reconectar">
-O access token tem vida curta e é renovado a partir do seu refresh token armazenado, na execução e no editor. Se a renovação falhar (por exemplo, porque o refresh token foi revogado), o nó trata isso como expiração de sessão. Abra o card de conexão do Google e escolha **Connect** de novo para emitir um refresh token novo.
+O access token tem vida curta e é renovado a partir do seu refresh token armazenado, na execução e no editor. Se a renovação falhar (por exemplo, porque o refresh token foi revogado), o nó trata isso como expiração de sessão. Abra o card de conexão do Google e escolha **Connect** de novo para emitir um refresh token novo. Depois do release da task 868k8txwa, todo usuário precisa fazer isso uma vez.
 </Accordion>
 
 <Accordion title="Um serviço não funciona depois de conectar">
-A conexão solicita um conjunto amplo de escopos que cobre Sheets, Drive, Docs, Slides e envio pelo Gmail. Se você recusou algum escopo na tela de consentimento, o serviço correspondente ou o envio pelo Gmail vai falhar. Desconecte, reconecte e aceite todas as permissões solicitadas.
+A conexão solicita dois escopos, `drive.file` e `gmail.send`. Se você recusou algum deles na tela de consentimento, os serviços correspondentes falham. Desconecte, reconecte e aceite as duas permissões.
+</Accordion>
+
+<Accordion title="Um arquivo não pode ser lido nem escrito">
+O FluxPrompt só acessa os arquivos do Google que você escolheu com o Drive Picker ou que o FluxPrompt criou. Um ID de arquivo digitado à mão, copiado de uma URL ou escolhido antes de o Picker existir falha. Escolha o arquivo de novo com o botão **Choose ... from Drive** do nó.
 </Accordion>
 
 <Accordion title='O intervalo do Sheets é rejeitado ("Invalid range format")'>
