@@ -17,8 +17,8 @@ Pull Data — Reads data from Google Sheets, Docs or Slides, or from Microsoft E
 FIELDS:
 - provider: google (default) or microsoft.
 - selectedGoogleService: Which Google service — Google Sheets, Google Docs, or Google Slides.
-- docs: The Google document ID (Google Docs only).
-TIP: Use the document ID from the Google URL. Service selection determines how the data is parsed.
+- spreadsheet / docs / presentationId: The Google file (Sheets, Docs or Slides).
+TIP: Never set a Google file id yourself or copy one from a Google URL. The app only reaches Google files that the user chose with the Drive Picker in the node or that the app created, so a typed id fails at run time. Leave the file empty and ask the user to choose it with the "Choose ... from Drive" button in the node. Service selection determines how the data is parsed.
 ```
 
 ## Specification
@@ -42,7 +42,7 @@ TIP: Use the document ID from the Google URL. Service selection determines how t
         "description": "google only. Defaults to \"Google Sheets\".",
         "enum": ["Google Sheets", "Google Docs", "Google Slides"]
       },
-      "spreadsheet": {"type": "string", "description": "google Sheets only — spreadsheet id."},
+      "spreadsheet": {"type": "string", "description": "google Sheets only — spreadsheet id. Only a spreadsheet the user chose with the Drive Picker in the node, or one the app created, can be read; a typed id or one copied from a URL fails. Leave it empty for the user to choose."},
       "sheets": {
         "type": ["number", "string"],
         "description": "google Sheets only — worksheet (tab) id. The run returns the stored text without reading the sheet when spreadsheet or sheets is empty."
@@ -63,7 +63,7 @@ TIP: Use the document ID from the Google URL. Service selection determines how t
           }
         }
       },
-      "docs": {"type": "string", "description": "google Docs only — document id."},
+      "docs": {"type": "string", "description": "google Docs only — document id. Only a document the user chose with the Drive Picker in the node, or one the app created, can be read; a typed id or one copied from a URL fails. Leave it empty for the user to choose."},
       "docsType": {
         "type": "string",
         "description": "google Docs only. \"fullContent\" (default) reads the whole document; \"pullCert\" reads paragraphStart to paragraphEnd.",
@@ -71,7 +71,7 @@ TIP: Use the document ID from the Google URL. Service selection determines how t
       },
       "presentationId": {
         "type": "string",
-        "description": "google Slides only — presentation id. The run returns the stored text without reading when it is empty."
+        "description": "google Slides only — presentation id. The run returns the stored text without reading when it is empty. Only a presentation the user chose with the Drive Picker in the node, or one the app created, can be read; a typed id or one copied from a URL fails. Leave it empty for the user to choose."
       },
       "slidesFilter": {
         "type": "string",

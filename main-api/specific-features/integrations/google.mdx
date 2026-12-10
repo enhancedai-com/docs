@@ -30,26 +30,24 @@ Both Pull Data and Push Data nodes share a **Provider** dropdown with two values
 
 ### Authentication and scopes
 
-Connecting uses the login Google OAuth client (env `GOOGLE_LOGIN_CLIENT_ID` / `GOOGLE_LOGIN_CLIENT_SECRECT`), consented with broad data scopes through the Google connection card. The card uses `useGoogleLogin` from `@react-oauth/google` with `flow: 'auth-code'`. On success the card sends the authorization code to `POST /auth/google-get-refresh-token`. The route requires a JWT, exchanges the code, and stores the tokens on the authenticated user's `User` entity as `googleAccessToken` and `googleRefreshToken`. It returns only the access token, its expiry and the Google account email; the refresh token never reaches the browser. `GET /auth/me` reports the connection as `googleConnected` and does not return either token.
+Connecting uses the Google connect OAuth client (env `GOOGLE_SHEET_CLIENT_ID` / `GOOGLE_SHEET_CLIENT_SECRET`, project `fluxprompt`), consented with a least-privilege scope set through the Google connection card. The card uses `useGoogleLogin` from `@react-oauth/google` with `flow: 'auth-code'`. On success the card sends the authorization code to `POST /auth/google-get-refresh-token`. The route requires a JWT, exchanges the code, and stores the tokens on the authenticated user's `User` entity as `googleAccessToken` and `googleRefreshToken`. It returns only the access token, its expiry and the Google account email; the refresh token never reaches the browser. `GET /auth/me` reports the connection as `googleConnected` and does not return either token.
 
-The requested scopes are:
+The requested scopes are (`front/src/components/GoogleSheetsIntegration/google-connect-scope.ts`):
 
 ```text Connect scopes
-https://www.googleapis.com/auth/spreadsheets
-https://www.googleapis.com/auth/drive
 https://www.googleapis.com/auth/drive.file
-https://www.googleapis.com/auth/drive.readonly
-https://www.googleapis.com/auth/spreadsheets.readonly
-https://www.googleapis.com/auth/documents
-https://www.googleapis.com/auth/documents.readonly
-https://www.googleapis.com/auth/presentations
-https://www.googleapis.com/auth/presentations.readonly
 https://www.googleapis.com/auth/gmail.send
 ```
 
+With `drive.file`, FluxPrompt reaches only the Google files and folders that the user chose with the Google Drive Picker in a node, or that FluxPrompt created. A file id typed by hand or copied from a Google URL is not reachable and the run fails. The Picker (`front/src/components/GoogleDrivePicker/`) runs in the browser with the access token and the browser key `VITE_GOOGLE_PICKER_API_KEY`.
+
+<Warning>
+The release of task 868k8txwa cleared every stored Google token (migration `1796700000000-ClearLegacyGoogleOauthTokens`). Every user connects Google again once, and a node that pointed at a file chosen before the Picker needs the file chosen again.
+</Warning>
+
 ### Token refresh at execution
 
-When a flow runs, `flux.service` checks whether it contains a Pull Data or Push Data node on the Google provider. If so, and the user has a `googleRefreshToken`, it builds an `OAuth2Client` from the login client credentials, sets the stored refresh token, calls `refreshAccessToken()`, and injects the fresh access token into the pull/push executors as `context.accessToken`. In the editor, the app gets a fresh access token from `POST /auth/google-access-token` (JWT), which refreshes the stored refresh token on the server and returns only `access_token` and `expiry_date`. The app calls it at boot when `googleConnected` is true, and the Pull Data, Push Data and File Save nodes call it when their token is no longer valid; they validate the access token against `https://oauth2.googleapis.com/tokeninfo`. The legacy `POST /auth/google-refresh-token` also requires a JWT and refreshes only the caller's stored token.
+When a flow runs, the worker's Pull Data, Push Data and File Save modules get a Google access token from `TokenProviderService`, which calls the back route `POST /worker/refresh-oauth-token` with the user id and `provider: 'google'`. The back builds an `OAuth2Client` from the Google connect client credentials, refreshes the user's stored `googleRefreshToken` and returns the access token. In the editor, the app gets a fresh access token from `POST /auth/google-access-token` (JWT), which refreshes the stored refresh token on the server and returns only `access_token` and `expiry_date`. The app calls it at boot when `googleConnected` is true, and the Pull Data, Push Data and File Save nodes call it when their token is no longer valid; they validate the access token against `https://oauth2.googleapis.com/tokeninfo`. The legacy `POST /auth/google-refresh-token` also requires a JWT and refreshes only the caller's stored token.
 
 ### Pull and push modules
 
@@ -58,7 +56,7 @@ When a flow runs, `flux.service` checks whether it contains a Pull Data or Push 
 
 ### Standalone Google Sheets module
 
-A separate, metered module (`back/src/app-api/google_sheets/`) provides a Drive file picker plus sheet read/write using its own OAuth client (`GOOGLE_SHEET_CLIENT_ID`, `GOOGLE_SHEET_CLIENT_SECRET`, `GOOGLE_SHEET_REDIRECT_URL`) and bills usage through the `google-sheets` product. It is distinct from the Pull Data / Push Data flow nodes described here.
+A separate, metered module (`back/src/app-api/google_sheets/`) provides a Drive file picker plus sheet read/write using the same Google connect OAuth client (`GOOGLE_SHEET_CLIENT_ID`, `GOOGLE_SHEET_CLIENT_SECRET`, `GOOGLE_SHEET_REDIRECT_URL`) and bills usage through the `google-sheets` product. It is distinct from the Pull Data / Push Data flow nodes described here.
 
 ### Document AI OCR
 
@@ -70,10 +68,10 @@ The email/output node sends through the user's Gmail when `useFromPersonalGmail`
 
 ## Prerequisites and credentials
 
-Google is a one-click OAuth integration. There are no manual API keys to paste. You authorize FluxPrompt with your Google account through the connection card, which opens the Google consent screen and requests the data scopes listed above (Sheets, Drive, Docs, Slides, and Gmail send, including their read-only variants).
+Google is a one-click OAuth integration. There are no manual API keys to paste. You authorize FluxPrompt with your Google account through the connection card, which opens the Google consent screen and requests the two scopes listed above: `drive.file` for the files you choose with the Drive Picker or that FluxPrompt creates, and `gmail.send`.
 
 <Info>
-The consent screen shows access to Google Docs and Sheets; the underlying scope set also covers Drive, Slides, and Gmail send. Grant all requested scopes so every Pull Data and Push Data service works and Gmail send is available.
+Grant both requested scopes. Without `drive.file`, no Pull Data, Push Data or File Save service works; without `gmail.send`, Gmail send fails.
 </Info>
 
 ## Connecting in FluxPrompt
@@ -89,7 +87,7 @@ Add a **Pull Data** node to read from Google or a **Push Data** node to write to
 Set **Provider** to **Google**, then choose a **Data Type** service. Pull Data offers Google Sheets, Google Docs, and Google Slides. Push Data offers Google Sheets, Google Docs, Google Slides, and Raw Files.
 </Step>
 <Step title="Configure and run">
-Fill in the service fields (described below) and run the node. Use **Refresh Google** in the node to pull in newly created documents, spreadsheets, or presentations.
+Choose the file with the **Choose spreadsheet from Drive**, **Choose document from Drive** or **Choose presentation from Drive** button, fill in the service fields (described below), and run the node. The lists in the node show only files that FluxPrompt can reach: files you chose with the Picker before and files FluxPrompt created. **Refresh Google** reloads those lists; it does not add other Drive files.
 </Step>
 </Steps>
 
@@ -107,7 +105,7 @@ Reads cell values from a worksheet and returns them as comma-separated rows.
 
 | Field | Type | Description |
 |---|---|---|
-| spreadsheet | Select (searchable) | The spreadsheet to read. The list includes spreadsheets from your Drive and from shared drives. |
+| spreadsheet | Select (searchable) and Picker | The spreadsheet to read. Choose it with **Choose spreadsheet from Drive**; the list shows only spreadsheets FluxPrompt can already reach. |
 | sheets | Select (searchable) | The worksheet (tab) within the selected spreadsheet. |
 | rangeFilter | Text (A1 notation) | Optional. "Select Area (Optional)", placeholder `A1:Z40`. Supports a cell range (`A1:B2`), a column range (`A:B`), or a row range (`1:5`). Comma-separated ranges are read and joined. Empty means the whole sheet. |
 
@@ -117,7 +115,7 @@ Reads the text of a Google Doc, either the whole document or a paragraph range.
 
 | Field | Type | Description |
 |---|---|---|
-| docs | Select (searchable) | The document to read. |
+| docs | Select (searchable) and Picker | The document to read. Choose it with **Choose document from Drive**; the list shows only documents FluxPrompt can already reach. |
 | docsType | Select | `fullContent` ("Full Document") or `pullCert` ("Pull Certain Paragraphs"). Defaults to full document. |
 | paragraphStart | Number | Required when `docsType` is `pullCert`. First paragraph (positive number). |
 | paragraphEnd | Number | Required when `docsType` is `pullCert`. Last paragraph (positive number). |
@@ -128,7 +126,7 @@ Reads a presentation (optionally a subset of slides) and returns the presentatio
 
 | Field | Type | Description |
 |---|---|---|
-| presentationId | Select | The presentation, chosen from presentations found in your Drive. |
+| presentationId | Select and Picker | The presentation to read. Choose it with **Choose presentation from Drive**; the list shows only presentations FluxPrompt can already reach. |
 | slidesFilter | Text | Optional. "Select Area (Optional)", placeholder `Select slides [1, 2-5, 8]`. Accepts single slide numbers and ranges, comma-separated. Slide numbers are 1-based. Empty means all slides. |
 
 ### Public Sheets and Docs (no connection)
@@ -147,7 +145,7 @@ Public Sheets are read in the browser with a built-in Google API key. Public Doc
 
 ## Push reference
 
-The Push Data node writes data from your flow to Google. Choose a **Data Type** (Google service) and connect the data to write into the node's **Data** / **Text Input** / **File Input** field (depending on the service). For Sheets and Docs you can also pick a Drive **Folder** when creating a new file.
+The Push Data node writes data from your flow to Google. Choose a **Data Type** (Google service) and connect the data to write into the node's **Data** / **Text Input** / **File Input** field (depending on the service). For Sheets and Docs, choose the target file with the Drive Picker. For a new Doc or a Raw Files upload, choose the Drive folder with **Choose folder from Drive**.
 
 ### Google Sheets
 
@@ -156,7 +154,7 @@ Appends rows to a worksheet, or creates a new worksheet and appends to it. Incom
 | Field | Type | Description |
 |---|---|---|
 | textContent | Text (handle: `textContent`) | The data to push. "Connect data into Google Docs or Google Sheets". |
-| spreadsheet | Select (searchable) | The target spreadsheet. |
+| spreadsheet | Select (searchable) and Picker | The target spreadsheet. Choose it with **Choose spreadsheet from Drive**. |
 | sheets | Select (searchable) | The target worksheet, or **Create New Sheet** (`new`) to add a tab. |
 | name | Text (handle: `sheetName`) | "New Sheet Name". Used when `sheets` is `new`. A numeric suffix is added if the name already exists. |
 
@@ -167,8 +165,8 @@ Inserts text into an existing document at a chosen position, or creates a new do
 | Field | Type | Description |
 |---|---|---|
 | textContent | Text (handle: `textContent`) | The data to push. |
-| docs | Select (searchable) | The target document. Hidden when a folder is selected for a new document. |
-| folders | Select (searchable) | "Select Document Folder". The Drive folder for a new document (`selectedFolderDoc`). |
+| docs | Select (searchable) and Picker | The target document. Choose it with **Choose document from Drive**. Hidden when a folder is selected for a new document. |
+| folders | Select (searchable) and Picker | "Select Document Folder". The Drive folder for a new document (`selectedFolderDoc`). Choose it with **Choose folder from Drive**. |
 | newDocumentName | Text | "New Document Name". Used when no existing document is selected. |
 | selectedPushDataOption | Select | Where to insert into an existing document. See options below. Defaults to End of document. |
 | specifiedPage | Number | The page number, used when the option is "After a specific page". |
@@ -194,7 +192,7 @@ Applies Slides API requests to an existing presentation. The connected text must
 | Field | Type | Description |
 |---|---|---|
 | slideContent | Text (handle: `slideContent`) | "Text Input". A JSON object with a `requests` array, passed straight to the Slides `batchUpdate` API. |
-| presentationId | Text | "Presentation ID". The target presentation's ID. |
+| presentationId | Text | "Presentation ID". The target presentation's ID. Push Data has no Drive Picker for Slides: the ID works only for a presentation you already chose with the Picker (for example in a Pull Data node). Any other ID fails. |
 | selectedSlideOption | Select | Only "Append to end" is available. |
 
 {/* TODO: verify whether the Google Slides push expects a raw Slides API batchUpdate `requests` payload from upstream nodes, since the form passes `JSON.parse(...).requests` through unchanged. */}
@@ -207,7 +205,7 @@ Uploads one or more files to Drive by URL.
 |---|---|---|
 | fileUrl | Text (handle: `fileUrl`) | "File Input". One or more file URLs to download and upload. Multiple connected values are each uploaded. |
 | fileName | Text (handle: `fileName`) | "New File Name". Optional. Defaults to `Raw File <uuid>` when omitted. |
-| folders | Select (searchable) | "Select Document Folder". The Drive folder to upload into (`selectedFolderDoc`). Optional; uploads to Drive root when omitted. |
+| folders | Select (searchable) and Picker | "Select Document Folder". The Drive folder to upload into (`selectedFolderDoc`). Choose it with **Choose folder from Drive**. Optional; uploads to Drive root when omitted. |
 
 ### Send email from Gmail
 
@@ -220,11 +218,15 @@ Gmail send requires a connected Google account with a stored refresh token. If t
 ## Troubleshooting
 
 <Accordion title="Token expired or the node asks you to reconnect">
-The access token is short-lived and is refreshed from your stored refresh token at execution and in the editor. If the refresh fails (for example, the refresh token was revoked), the node treats it as a session expiry. Open the Google connection card and choose **Connect** again to issue a fresh refresh token.
+The access token is short-lived and is refreshed from your stored refresh token at execution and in the editor. If the refresh fails (for example, the refresh token was revoked), the node treats it as a session expiry. Open the Google connection card and choose **Connect** again to issue a fresh refresh token. After the release of task 868k8txwa, every user has to do this once.
 </Accordion>
 
 <Accordion title="A service does not work after connecting">
-The connection requests a broad scope set covering Sheets, Drive, Docs, Slides, and Gmail send. If you declined some scopes on the consent screen, the matching service or Gmail send will fail. Disconnect and reconnect, and accept all requested permissions.
+The connection requests two scopes, `drive.file` and `gmail.send`. If you declined one on the consent screen, the matching services fail. Disconnect and reconnect, and accept both permissions.
+</Accordion>
+
+<Accordion title="A file cannot be read or written">
+FluxPrompt reaches only Google files you chose with the Drive Picker or that FluxPrompt created. A file id typed by hand, copied from a URL, or chosen before the Picker existed fails. Choose the file again with the **Choose ... from Drive** button in the node.
 </Accordion>
 
 <Accordion title='Sheets range is rejected ("Invalid range format")'>
