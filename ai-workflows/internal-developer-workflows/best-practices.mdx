@@ -22,7 +22,7 @@ The pattern: **Explore → Plan → Execute**.
 2. **Plan** — Claude proposes the structure of the change; you review and adjust
 3. **Execute** — Claude implements once the plan is approved
 
-For a one-liner fix, skip plan mode. For "refactor how we handle X", always use it. On a task branch, the `task-plan` skill writes the plan to `.claude/plans/<task id>.md` and the `guard-dev-loop` hook refuses code edits until it exists (and, from risk level 3, until a person approves it). See the [Delivery practice](/engineering/ways-of-working/delivery).
+For a one-liner fix, skip plan mode. For "refactor how we handle X", always use it. On a task branch, the `task-plan` skill writes the plan to `.claude/plans/<task id>.md`. The `guard-dev-loop` hook, which refuses code edits until the plan exists (and, from risk level 3, until a person approves it), is off since 2026-12-11, until the dev loop process is validated. See the [Delivery practice](/engineering/ways-of-working/delivery).
 
 <Tip>
   When the agent asks you to confirm an approach, take the 30 seconds to actually read what it proposes. Catching a wrong assumption at the plan stage costs nothing; catching it after 200 lines of changes is painful.

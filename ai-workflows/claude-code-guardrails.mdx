@@ -26,7 +26,7 @@ Anything on no list prompts the first time it is used in a session.
 | Hook | Runs on | What it enforces |
 | --- | --- | --- |
 | [`guard-env-branches.mjs`](https://github.com/enhancedai-com/Workflow/blob/main/.claude/hooks/guard-env-branches.mjs) | Bash and PowerShell commands that call `git` | No commit on `main`, `staging`, `develop` or the frozen `master` and `production`; no merging or rebasing `develop` or `staging` into a feature branch; no force push; no push to `main`. |
-| [`guard-dev-loop.mjs`](https://github.com/enhancedai-com/Workflow/blob/main/.claude/hooks/guard-dev-loop.mjs) | Edit, Write, MultiEdit, NotebookEdit | On a `<type>/<task id>` branch in back, front, worker or mcp: no code edit without `.claude/plans/<task id>.md`; from risk 3, no edit without the approval line; no edits to frozen tests, and no `.only` or `.skip`, while the lock exists. |
+| [`guard-dev-loop.mjs`](https://github.com/enhancedai-com/Workflow/blob/main/.claude/hooks/guard-dev-loop.mjs) | Edit, Write, MultiEdit, NotebookEdit | **Off since 2026-12-11**, until the dev loop process is validated: `settings.json` doesn't register it. When on: on a `<type>/<task id>` branch in back, front, worker or mcp: no code edit without `.claude/plans/<task id>.md`; from risk 3, no edit without the approval line; no edits to frozen tests, and no `.only` or `.skip`, while the lock exists. |
 
 The approval line is written only by [`approve-plan.mjs`](https://github.com/enhancedai-com/Workflow/blob/main/.claude/hooks/approve-plan.mjs), run by the approver. The loop these hooks protect is the [Delivery practice](/engineering/ways-of-working/delivery).
 
