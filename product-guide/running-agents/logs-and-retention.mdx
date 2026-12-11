@@ -124,6 +124,7 @@ FluxPrompt cleans up logs every day:
 | Node inputs and outputs | Kept for 7 days |
 | Runs kept per node | Latest 50 |
 | Rows per page in Logs | 15 |
+| Small Memory set to **Pass All Entries** | Passes its newest entries up to 16 MiB |
 
 ## Troubleshooting
 
@@ -134,6 +135,7 @@ FluxPrompt cleans up logs every day:
 | **You are not an admin of this space** | You can only change spaces you administer. |
 | A run older than 30 days is missing | The Logs page shows the last 30 days only. |
 | A node shows **I/O expired** | Its inputs and outputs were removed after 7 days. The status and result text are still there. |
+| A node shows **Small Memory "…" passed its newest … entries; … older entries were left out (16 MiB limit).** | The Small Memory that feeds this node is set to **Pass All Entries** and holds more than 16 MiB. The node received the newest entries that fit; the older entries are still in the memory. To pass fewer entries on purpose, set the memory to **Pass Last X Entries**. A run of one node from the editor shows the same message as a notification, not in the run log. |
 | I cannot find a run from another person | On a shared system agent you only see your own runs. |
 | **No runs match your filters** | Clear the filters, or widen the date range. |
 
