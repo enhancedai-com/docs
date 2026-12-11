@@ -50,7 +50,7 @@ Use `pathToFileURL(process.argv[1]).href` for the CLI gate — the naive `file:/
 ## Real examples
 
 - [`.claude/hooks/guard-env-branches.mjs`](https://github.com/enhancedai-com/Workflow/blob/main/.claude/hooks/guard-env-branches.mjs): blocks commits on env branches, merging `develop` or `staging` into a feature branch, force pushes and pushes to `main`. It blocks by writing the reason to stderr and exiting `2`.
-- [`.claude/hooks/guard-dev-loop.mjs`](https://github.com/enhancedai-com/Workflow/blob/main/.claude/hooks/guard-dev-loop.mjs): enforces the plan, approval and frozen tests on task branches.
+- [`.claude/hooks/guard-dev-loop.mjs`](https://github.com/enhancedai-com/Workflow/blob/main/.claude/hooks/guard-dev-loop.mjs): enforces the plan, approval and frozen tests on task branches. It is off since 2026-12-11, until the dev loop process is validated.
 
 What each one enforces: [Guardrails](/ai-workflows/claude-code-guardrails).
 

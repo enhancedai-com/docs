@@ -39,7 +39,7 @@ docs                   → docs repo               the user-visible page ships i
 | 11. Docs | A user-visible change updates its docs page in the same release. | [`mintlify-docs-writer`](https://github.com/enhancedai-com/Workflow/blob/main/.claude/agents/mintlify-docs-writer.md) | You |
 
 <Note>
-  The dev loop is enforced. On a `<type>/<task id>` branch, the `guard-dev-loop` hook refuses a code edit in back, front, worker or mcp without `.claude/plans/<task id>.md`, refuses a risk 3+ edit without the approval line, and refuses edits to frozen tests while the lock exists. Only a person runs `node .claude/hooks/approve-plan.mjs <task id>`.
+  The `guard-dev-loop` hook is off since 2026-12-11, until the dev loop process is validated, so you follow these steps yourself. When it is on, on a `<type>/<task id>` branch it refuses a code edit in back, front, worker or mcp without `.claude/plans/<task id>.md`, refuses a risk 3+ edit without the approval line, and refuses edits to frozen tests while the lock exists. Only a person runs `node .claude/hooks/approve-plan.mjs <task id>`.
 </Note>
 
 ## The ClickUp status ladder
