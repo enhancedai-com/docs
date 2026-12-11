@@ -30,7 +30,7 @@ Both Pull Data and Push Data nodes share a **Provider** dropdown with two values
 
 ### Authentication and scopes
 
-Connecting uses the Google connect OAuth client (env `GOOGLE_SHEET_CLIENT_ID` / `GOOGLE_SHEET_CLIENT_SECRET`, project `fluxprompt`), consented with a least-privilege scope set through the Google connection card. The card uses `useGoogleLogin` from `@react-oauth/google` with `flow: 'auth-code'`. On success the card sends the authorization code to `POST /auth/google-get-refresh-token`. The route requires a JWT, exchanges the code, and stores the tokens on the authenticated user's `User` entity as `googleAccessToken` and `googleRefreshToken`. It returns only the access token, its expiry and the Google account email; the refresh token never reaches the browser. `GET /auth/me` reports the connection as `googleConnected` and does not return either token.
+Connecting uses the Google connect OAuth client (env `GOOGLE_SHEET_CLIENT_ID` / `GOOGLE_SHEET_CLIENT_SECRET`, project `fluxprompt`), consented with a least-privilege scope set through the Google connection card. The card uses `useGoogleLogin` from `@react-oauth/google` with `flow: 'auth-code'` and `include_granted_scopes: false`, so Google evaluates only the scopes below and ignores scopes the Google account granted earlier to the same OAuth client (for example on dev or staging). On success the card sends the authorization code to `POST /auth/google-get-refresh-token`. The route requires a JWT, exchanges the code, and stores the tokens on the authenticated user's `User` entity as `googleAccessToken` and `googleRefreshToken`. It returns only the access token, its expiry and the Google account email; the refresh token never reaches the browser. `GET /auth/me` reports the connection as `googleConnected` and does not return either token.
 
 The requested scopes are (`front/src/components/GoogleSheetsIntegration/google-connect-scope.ts`):
 
@@ -94,6 +94,17 @@ Choose the file with the **Choose spreadsheet from Drive**, **Choose document fr
 <Note>
 If you are not the flow creator and the flow belongs to a space, the node is read-only and shows "No Editing Permission".
 </Note>
+
+### Change the Google account
+
+When Google is connected, Pull Data, Push Data and File Save show **Change Google account**. It opens Google's account chooser and connects the account you choose. FluxPrompt keeps one Google account per user, so the new account applies to every Google node you own and to Gmail send. If you close the Google window or the connection fails, the current account stays connected.
+
+After the change:
+
+1. Select **Refresh Google** in Pull Data, or **Refresh Folders** in File Save, so the lists show the files of the new account.
+2. Choose again, with the **Choose ... from Drive** button, any file that you chose with the previous account. The new account cannot reach it.
+
+The previous account stays listed at [myaccount.google.com/connections](https://myaccount.google.com/connections) until you remove it there.
 
 ## Pull reference
 
@@ -219,6 +230,10 @@ Gmail send requires a connected Google account with a stored refresh token. If t
 
 <Accordion title="Token expired or the node asks you to reconnect">
 The access token is short-lived and is refreshed from your stored refresh token at execution and in the editor. If the refresh fails (for example, the refresh token was revoked), the node treats it as a session expiry. Open the Google connection card and choose **Connect** again to issue a fresh refresh token. After the release of task 868k8txwa, every user has to do this once.
+</Accordion>
+
+<Accordion title="Google warns that it has not verified the app">
+The Google account granted more scopes to the FluxPrompt OAuth client before, usually while testing on dev or staging, and an older FluxPrompt version asked Google to include those scopes again. FluxPrompt now sends `include_granted_scopes: false`, so a new connect asks only for `drive.file` and `gmail.send`. If the warning still appears, remove **FluxPrompt** at [myaccount.google.com/connections](https://myaccount.google.com/connections) and connect again.
 </Accordion>
 
 <Accordion title="A service does not work after connecting">
