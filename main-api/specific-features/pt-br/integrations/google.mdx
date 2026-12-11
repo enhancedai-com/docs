@@ -30,7 +30,7 @@ Os nós Pull Data e Push Data compartilham um dropdown **Provider** com dois val
 
 ### Autenticação e escopos
 
-A conexão usa o cliente OAuth de conexão do Google (env `GOOGLE_SHEET_CLIENT_ID` / `GOOGLE_SHEET_CLIENT_SECRET`, projeto `fluxprompt`), com consentimento para um conjunto mínimo de escopos pelo card de conexão do Google. O card usa `useGoogleLogin` de `@react-oauth/google` com `flow: 'auth-code'`. Em caso de sucesso, o card envia o código de autorização para `POST /auth/google-get-refresh-token`. A rota exige um JWT, troca o código e armazena os tokens na entidade `User` do usuário autenticado como `googleAccessToken` e `googleRefreshToken`. Ela retorna só o access token, a expiração dele e o e-mail da conta Google; o refresh token nunca chega ao navegador. `GET /auth/me` informa a conexão como `googleConnected` e não retorna nenhum dos tokens.
+A conexão usa o cliente OAuth de conexão do Google (env `GOOGLE_SHEET_CLIENT_ID` / `GOOGLE_SHEET_CLIENT_SECRET`, projeto `fluxprompt`), com consentimento para um conjunto mínimo de escopos pelo card de conexão do Google. O card usa `useGoogleLogin` de `@react-oauth/google` com `flow: 'auth-code'` e `include_granted_scopes: false`, então o Google avalia só os escopos abaixo e ignora escopos que a conta Google concedeu antes ao mesmo cliente OAuth (por exemplo, em dev ou staging). Em caso de sucesso, o card envia o código de autorização para `POST /auth/google-get-refresh-token`. A rota exige um JWT, troca o código e armazena os tokens na entidade `User` do usuário autenticado como `googleAccessToken` e `googleRefreshToken`. Ela retorna só o access token, a expiração dele e o e-mail da conta Google; o refresh token nunca chega ao navegador. `GET /auth/me` informa a conexão como `googleConnected` e não retorna nenhum dos tokens.
 
 Os escopos solicitados são (`front/src/components/GoogleSheetsIntegration/google-connect-scope.ts`):
 
@@ -94,6 +94,17 @@ Escolha o arquivo com o botão **Choose spreadsheet from Drive**, **Choose docum
 <Note>
 Se você não é o criador do flow e o flow pertence a um space, o nó fica somente leitura e mostra "No Editing Permission".
 </Note>
+
+### Trocar a conta Google
+
+Quando o Google está conectado, Pull Data, Push Data e File Save mostram **Change Google account**. O botão abre o seletor de contas do Google e conecta a conta que você escolher. O FluxPrompt guarda uma conta Google por usuário, então a nova conta vale para todos os seus nós do Google e para o envio pelo Gmail. Se você fechar a janela do Google ou a conexão falhar, a conta atual continua conectada.
+
+Depois da troca:
+
+1. Selecione **Refresh Google** no Pull Data, ou **Refresh Folders** no File Save, para as listas mostrarem os arquivos da nova conta.
+2. Escolha de novo, com o botão **Choose ... from Drive**, todo arquivo que você escolheu com a conta anterior. A nova conta não consegue acessá-lo.
+
+A conta anterior continua listada em [myaccount.google.com/connections](https://myaccount.google.com/connections) até você removê-la lá.
 
 ## Referência de pull
 
@@ -219,6 +230,10 @@ O envio pelo Gmail exige uma conta Google conectada com um refresh token armazen
 
 <Accordion title="O token expirou ou o nó pede para você reconectar">
 O access token tem vida curta e é renovado a partir do seu refresh token armazenado, na execução e no editor. Se a renovação falhar (por exemplo, porque o refresh token foi revogado), o nó trata isso como expiração de sessão. Abra o card de conexão do Google e escolha **Connect** de novo para emitir um refresh token novo. Depois do release da task 868k8txwa, todo usuário precisa fazer isso uma vez.
+</Accordion>
+
+<Accordion title='O Google mostra "O Google não verificou este app"'>
+A conta Google concedeu mais escopos ao cliente OAuth do FluxPrompt antes, normalmente em testes em dev ou staging, e uma versão antiga do FluxPrompt pedia ao Google para incluir esses escopos de novo. Agora o FluxPrompt envia `include_granted_scopes: false`, então uma nova conexão pede só `drive.file` e `gmail.send`. Se o aviso ainda aparecer, remova o **FluxPrompt** em [myaccount.google.com/connections](https://myaccount.google.com/connections) e conecte de novo.
 </Accordion>
 
 <Accordion title="Um serviço não funciona depois de conectar">
