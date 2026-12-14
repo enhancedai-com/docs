@@ -242,6 +242,12 @@ A conexão solicita dois escopos, `drive.file` e `gmail.send`. Se você recusou 
 
 <Accordion title="Um arquivo não pode ser lido nem escrito">
 O FluxPrompt só acessa os arquivos do Google que você escolheu com o Drive Picker ou que o FluxPrompt criou. Um ID de arquivo digitado à mão, copiado de uma URL ou escolhido antes de o Picker existir falha. Escolha o arquivo de novo com o botão **Choose ... from Drive** do nó.
+
+Quando o Google recusa o arquivo, o nó mostra "FluxPrompt cannot open this file. Choose it again with Choose spreadsheet from Drive." (ou **Choose document from Drive** / **Choose presentation from Drive**). Reconectar não resolve nesse caso: escolha o arquivo de novo.
+</Accordion>
+
+<Accordion title='O Pull Data mostra "Select a spreadsheet before running" ou "Select a sheet before running"'>
+Um pull do Google Sheets só roda com uma planilha e uma aba salvas no nó. Escolha a planilha, abra **Select a sheet**, escolha a aba e rode de novo. Isso vale também para execuções pelo **Run Agent**, por agendamento e pela API.
 </Accordion>
 
 <Accordion title='O intervalo do Sheets é rejeitado ("Invalid range format")'>
