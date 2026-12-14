@@ -3,6 +3,19 @@ title: "Changelog"
 description: "What's new in the FluxPrompt MCP integration."
 ---
 
+## 2026-12-04 — Small Memory lists the five modes the editor offers
+
+**`get_node_type` for `fluxObject` now lists five values in `selectedType`.**
+
+- `Load X Entries from Index` is no longer a Small Memory mode. No Small Memory ever handled it, so a
+  memory set to it passed nothing. `update_node` now reports it in `invalidEnumValues`.
+- The five modes are `Load All Entries`, `Load First X Entries`, `Load Last X Entries`,
+  `Load First X Words` and `Load Last X Words`. `selectedIndex` is the number of entries and
+  `selectedNumber` is the number of words.
+- `Load Last X Words` now passes the last words of the newest entry, and `Load Last X Entries` passes
+  every entry when the memory holds fewer than X.
+- The Text Generator's own memory keeps `Load X Entries from Index`.
+
 ## 2026-12-04 — A new node id starts with its type
 
 **`add_node` and `create_version` refuse a new node whose id does not start with its type and an underscore.**

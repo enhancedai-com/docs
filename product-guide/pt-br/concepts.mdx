@@ -105,9 +105,9 @@ possam lê-las.
 - Se o agente tem controle de versão, limpe as entradas em uma versão de trabalho. Na versão live,
   **Clear Entries** falha com **This flow uses version control. The live version is read-only — select or
   create a working version before editing.**
-- Quando execuções do mesmo agente se sobrepõem e rodam no worker, como as linhas de um lote, todas as
-  entradas de cada execução são mantidas. Execuções por API, MCP e editor usam o loop próprio do back, que
-  ainda pode perder uma entrada quando duas execuções se sobrepõem, como antes.
+- Quando execuções do mesmo agente se sobrepõem, todas as entradas de cada execução são mantidas, sejam elas
+  as linhas de um lote ou execuções por API, MCP ou editor. Um Small Memory que usa sessões ainda pode perder
+  uma entrada quando duas execuções se sobrepõem, como antes.
 - O [MCP](/mcp/pt-br/overview) não devolve as entradas guardadas de um Small Memory que não está no modo
   chat. Veja [`get_agent`](/mcp/pt-br/tools/agents-and-folders#get_agent) e
   [`export_agent`](/mcp/pt-br/tools/versioning#export_agent).
