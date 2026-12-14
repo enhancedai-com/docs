@@ -36,7 +36,7 @@ TIP: Headers, method, body, and auth are configured in node settings. URL can be
       },
       "method": {
         "type": "string",
-        "description": "HTTP method. The request goes out as GET when absent, and GET cannot carry a request body.",
+        "description": "HTTP method. When absent or blank, the request goes out as POST if it has a body and as GET otherwise. An explicit GET or HEAD cannot carry a request body.",
         "enum": ["GET", "POST", "PUT", "DELETE", "PATCH"]
       },
       "contentType": {

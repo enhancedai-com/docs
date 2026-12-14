@@ -61,7 +61,7 @@ Types reference: [`ApiCallerNodeData`](https://github.com/enhancedai-com/Flux-Pr
 
 | Field | Role |
 | ----- | ---- |
-| `method` | HTTP method: `GET`, `POST`, `PUT`, `DELETE`, or `PATCH`. |
+| `method` | HTTP method: `GET`, `POST`, `PUT`, `DELETE`, or `PATCH`. When absent or blank: `POST` if a body applies, `GET` otherwise. |
 | `url` | Base URL string (used if `urlData` is absent or empty). |
 | `urlData` | Optional `EdgeDataItem[]` (`{ id, text, label }`); its joined `text` overrides `url` when non-empty. |
 | `queryParams` | Optional `{ key, value }[]`. Each pair is set on the URL with `searchParams.set` (pairs with an empty `key` or an `undefined` `value` are skipped). |
@@ -101,7 +101,7 @@ Behavior of `buildRequestBody`:
 - **Other content types (including `application/json`)**
   - If `jsonRequestBody` is set: parse it with strict `JSON.parse` (`parseJsonStrict`) and send it re-serialized. There is no tolerant fallback; invalid JSON fails with `Request body is not valid JSON.`
 
-If no body applies, the request is sent **without** a body (`undefined`). A body with `GET`, `HEAD`, or no method (which defaults to `GET`) fails the run (see [Errors](#errors)).
+If no body applies, the request is sent **without** a body (`undefined`). When no method is saved (absent or blank), the request goes out as `POST` if a body applies and as `GET` otherwise. A body with an explicit `GET` or `HEAD` fails the run (see [Errors](#errors)).
 
 ### TLS
 
@@ -206,7 +206,7 @@ All are structured errors (`UserConfigError` unless noted) with a real `userMess
 | Missing node | `This node no longer exists. Refresh the page.` (`NodeNotFoundError`) |
 | Missing URL after resolution | `URL is required.` (`requireField`) |
 | URL fails to parse | `URL is malformed.` |
-| GET/HEAD configured with a request body (`BODYLESS_METHODS`) | `The <METHOD> method cannot send a request body. Select POST, PUT or PATCH, or remove the request body.` |
+| GET/HEAD explicitly configured with a request body (`BODYLESS_METHODS`) | `The <METHOD> method cannot send a request body. Select POST, PUT or PATCH, or remove the request body.` |
 | `jsonAuth` is not valid JSON | `Authentication headers field is not valid JSON.` |
 | `jsonAuth` parses to something other than an object or a header string (e.g. an array or a number) | `Authentication headers must be a JSON object or a header string.` — note `jsonAuth` accepts either a JSON object of headers directly, or JSON text that parses to a **string**, which is then read as raw `Name: Value` header lines |
 | A header line in that raw-string form has no `:` separator | `Authentication header is missing a ':' separator.` |
