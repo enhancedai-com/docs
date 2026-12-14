@@ -243,7 +243,7 @@ A conexão solicita dois escopos, `drive.file` e `gmail.send`. Se você recusou 
 <Accordion title="Um arquivo não pode ser lido nem escrito">
 O FluxPrompt só acessa os arquivos do Google que você escolheu com o Drive Picker ou que o FluxPrompt criou. Um ID de arquivo digitado à mão, copiado de uma URL ou escolhido antes de o Picker existir falha. Escolha o arquivo de novo com o botão **Choose ... from Drive** do nó.
 
-Quando o Google recusa o arquivo, o nó mostra "FluxPrompt cannot open this file. Choose it again with Choose spreadsheet from Drive." (ou **Choose document from Drive** / **Choose presentation from Drive**). Reconectar não resolve nesse caso: escolha o arquivo de novo.
+Quando o Google recusa o arquivo, o nó mostra "FluxPrompt cannot open this file. Choose it again with Choose spreadsheet from Drive." (ou **Choose document from Drive** / **Choose presentation from Drive**). Quando o nó escreve no arquivo (Push Data), ele mostra "FluxPrompt cannot open or edit this file. Choose it again with Choose spreadsheet from Drive and check that your Google account can edit it.": o Google dá a mesma recusa quando sua conta só pode visualizar o arquivo. Reconectar não resolve em nenhum dos casos: escolha o arquivo de novo e, numa escrita, peça acesso de edição ao dono.
 </Accordion>
 
 <Accordion title='O Pull Data mostra "Select a spreadsheet before running" ou "Select a sheet before running"'>
