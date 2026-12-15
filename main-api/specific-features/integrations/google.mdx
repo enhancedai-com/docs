@@ -242,6 +242,12 @@ The connection requests two scopes, `drive.file` and `gmail.send`. If you declin
 
 <Accordion title="A file cannot be read or written">
 FluxPrompt reaches only Google files you chose with the Drive Picker or that FluxPrompt created. A file id typed by hand, copied from a URL, or chosen before the Picker existed fails. Choose the file again with the **Choose ... from Drive** button in the node.
+
+When Google refuses the file, the node shows "FluxPrompt cannot open this file. Choose it again with Choose spreadsheet from Drive." (or **Choose document from Drive** / **Choose presentation from Drive**). When the node writes to the file (Push Data), it shows "FluxPrompt cannot open or edit this file. Choose it again with Choose spreadsheet from Drive and check that your Google account can edit it.": Google gives the same refusal when your account can only view the file. Reconnecting does not help in either case: choose the file again, and for a write, ask the owner for edit access.
+</Accordion>
+
+<Accordion title='Pull Data says "Select a spreadsheet before running" or "Select a sheet before running"'>
+A Google Sheets pull runs only with a spreadsheet and a sheet saved on the node. Choose the spreadsheet, open **Select a sheet**, choose the sheet, and run again. This also applies to runs from **Run Agent**, schedules and the API.
 </Accordion>
 
 <Accordion title='Sheets range is rejected ("Invalid range format")'>

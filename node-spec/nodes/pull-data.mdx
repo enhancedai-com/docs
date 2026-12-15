@@ -45,7 +45,7 @@ TIP: Never set a Google file id yourself or copy one from a Google URL. The app 
       "spreadsheet": {"type": "string", "description": "google Sheets only — spreadsheet id. Only a spreadsheet the user chose with the Drive Picker in the node, or one the app created, can be read; a typed id or one copied from a URL fails. Leave it empty for the user to choose."},
       "sheets": {
         "type": ["number", "string"],
-        "description": "google Sheets only — worksheet (tab) id. The run returns the stored text without reading the sheet when spreadsheet or sheets is empty."
+        "description": "google Sheets only — worksheet (tab) id. A Google Sheets run fails with \"Select a spreadsheet before running.\" when spreadsheet is empty or \"none\", and with \"Select a sheet before running.\" when sheets is not a worksheet id."
       },
       "rangeFilter": {
         "type": "string",
