@@ -37,7 +37,7 @@ async apiCallerActivity(
 }
 ```
 
-The returned string is the **filtered** output when an output filter is configured and the response schema matches; otherwise it is the raw response body. When it is larger than `APICALLER_MAX_RESULT_BYTES` (default 1,000,000 bytes), the activity returns only its first 100,000 characters plus a truncation marker; the full output is still persisted (and offloaded to the claim-check store above 256 KB) for downstream nodes.
+The returned string is the **filtered** output when an output filter is configured and the response schema matches; otherwise it is the raw response body. When its JSON-serialized size is larger than `APICALLER_MAX_RESULT_BYTES` (default and ceiling 1,887,436 bytes, 90% of Temporal's 2 MiB payload limit), the activity returns only its first 100,000 characters plus a truncation marker; the full output is still persisted (and offloaded to the claim-check store above 256 KB) for downstream nodes.
 
 ## Resolving URL and secrets (edge vs static)
 
