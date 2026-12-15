@@ -3,6 +3,23 @@ title: "Changelog"
 description: "Novidades na integração MCP do FluxPrompt."
 ---
 
+## 2026-12-15 — O `edit_agent` escolhe a estratégia pelo tamanho da mudança
+
+**Quando você omite `strategy`, a ferramenta `edit_agent` não escolhe mais `replan` por palavras como "rewrite".**
+
+- A ferramenta usa `incremental` para todo agente que tem etapas, seja qual for o pedido. Ela usa
+  `replan` para um agente sem etapas. O `incremental` passa para `replan` só quando as tentativas dele
+  falham e a mudança mexe na maioria das etapas do agente.
+- Um pedido como "reescreva o código da etapa de Scripting" agora edita essa etapa e mantém as
+  conexões. Antes, ele ia para `replan`, que podia refazer conexões que o pedido não tocava, e o dry
+  run então recusava a edição.
+- Um `replan` que falha no dry run é tentado de novo dentro da mesma chamada, com os erros da tentativa
+  anterior. Uma chamada que ainda falha devolve os erros da última tentativa, e nada é alterado.
+- Uma operação `disconnect` na resposta pode trazer `edgeId`, a edge exata que ela remove. Dois nós
+  podem ter mais de uma edge entre eles, então `source` e `target` sozinhos nem sempre apontam uma
+  edge só.
+- Um `strategy` explícito continua sendo respeitado.
+
 ## 2026-12-04 — Small Memory lista os cinco modos que o editor oferece
 
 **`get_node_type` para `fluxObject` agora lista cinco valores em `selectedType`.**
