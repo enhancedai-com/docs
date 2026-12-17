@@ -175,7 +175,7 @@ Each run contains:
 | `startedAt` / `finishedAt` | ISO 8601 | |
 | `durationMs` | integer | |
 | `nodeCount` | integer | |
-| `totalTokens` | integer | |
+| `totalTokens` | number | The Flux Credits the run used, a decimal, not provider tokens. |
 | `cost` | number | |
 | `trigger` | `"api"` \| `"webhook"` \| `"scheduled"` \| `"manual"` \| `null` | How the run started, in the same four groups as the **Trigger** column on the Logs page. `null` for runs that no group covers: runs started by an **Agent Caller** or **Library** node, batch runs, chatbot conversations, form runs and MCP runs. See [Logs and retention](/product-guide/running-agents/logs-and-retention#what-the-trigger-column-shows). |
 | `source` | `"agent"` \| `"node"` | `agent` for a full run, `node` for a single node run from the editor. |

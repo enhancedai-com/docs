@@ -183,7 +183,7 @@ Cada execução contém:
 | `startedAt` / `finishedAt` | ISO 8601 | |
 | `durationMs` | integer | |
 | `nodeCount` | integer | |
-| `totalTokens` | integer | |
+| `totalTokens` | number | Os Flux Credits que a execução usou, um número decimal, não tokens do provider. |
 | `cost` | number | |
 | `trigger` | `"api"` \| `"webhook"` \| `"scheduled"` \| `"manual"` \| `null` | Como a execução começou, nos mesmos quatro grupos da coluna **Trigger** da página Logs. `null` para execuções que nenhum grupo cobre: execuções iniciadas por um node **Agent Caller** ou **Library**, execuções em lote, conversas de chatbot, execuções de formulário e execuções via MCP. Veja [Logs e retenção](/product-guide/pt-br/running-agents/logs-and-retention#o-que-a-coluna-trigger-mostra). |
 | `source` | `"agent"` \| `"node"` | `agent` para uma execução completa, `node` para a execução de um único node pelo editor. |
