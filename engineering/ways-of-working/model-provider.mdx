@@ -26,7 +26,7 @@ A capability flag on `system_ai_models` (vision, web search, image generation to
 
 ## Billing display: Flux Credits, not raw tokens
 
-Cost and usage displays show Flux Credits, never raw provider tokens. A change that returned raw tokens was reverted: it mixed units and inflated the flow-level cost. Billing itself is always credit-based. The canonical per-node credit is `SUM(token_transaction.used_tokens)` by `execId` and `nodeId`. For a customer cost question, use the [`flux-cost-report`](https://github.com/enhancedai-com/Workflow/blob/main/.claude/skills/flux-cost-report/SKILL.md) skill: `token_transaction` has no `flowId`, so attribution needs its reconciliation gate.
+Cost and usage displays show Flux Credits, never raw provider tokens. A change that returned raw tokens was reverted: it mixed units and inflated the flow-level cost. Billing itself is always credit-based. The canonical per-node credit is `SUM(token_transaction.used_tokens)` by `execId` and `nodeId`. For a customer cost question, use the [`flux-cost-report`](https://github.com/enhancedai-com/Workflow/blob/main/.claude/skills/flux-cost-report/SKILL.md) skill: `token_transaction` has no `flowId`, so attribution needs its reconciliation gate. Which stored names count Flux Credits and which count provider tokens: [Glossary, Billing](/engineering/ways-of-working/glossary#billing).
 
 ## Reasoning and thinking parameters
 
