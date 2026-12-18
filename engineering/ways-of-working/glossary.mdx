@@ -1,6 +1,6 @@
 ---
 title: "Glossary"
-description: "The domain, access, execution and infrastructure terms used across the Ways of working pages."
+description: "The domain, access, billing, execution and infrastructure terms used across the Ways of working pages."
 ---
 
 ## Domain
@@ -21,6 +21,40 @@ description: "The domain, access, execution and infrastructure terms used across
 - **`company_user`**: links a user to a company.
 - **`user_spaces`**: links a user to spaces and drives the sidebar. Giving someone access to a flow means adding them to its space plus a `company_user` row.
 - **`user_product`**: the user's plan. The account type is `products.type` of the active row (`intro`, `starter`, `advanced`, `professional`, `organization`, `enterprise`).
+
+## Billing
+
+- **Flux Credits**: the platform's own unit for usage and plan allowances. It is the only product name for that unit; "FluxTokens" and "AI Tokens" are retired names for the same thing.
+- **Provider tokens**: the input and output tokens a model provider reports. Back converts them to Flux Credits: provider units × `model_price.fluxConversion` (per model) × the credit multiplier. A plan's included amount (`products.tokens`) is counted in Flux Credits, never in provider tokens.
+- **Names that say `token`**: most stored and API names keep `token` and still mean Flux Credits. Only the names marked "provider tokens" below count provider tokens. Do not rename a stored name to match the UI; that changes a contract.
+- **Generic "tokens" labels**: in the billing and usage screens (Settings > Costs, members, agents, spaces, billing, admin usage), a label that says "tokens" shows Flux Credits.
+
+| Name | Defined at | Unit |
+| --- | --- | --- |
+| `model_price.fluxConversion` | back `src/app-api/product/product.service.ts` (`calculateTokens`) | Flux Credits per provider unit (token, image, second) |
+| `products.fluxTokenPrice`, `user_product.fluxTokenPrice` | back `src/entities/products.entity.ts`, `user_product.entity.ts` | USD per Flux Credit |
+| `products.tokens` | back `src/entities/products.entity.ts`, enum `Token` in `usage.entity.ts` | Flux Credits included per month, as a string enum value (includes `unlimited`) |
+| `products.tokens_purchase_rate`, `/me.tokensPurchaseRate` | back `src/entities/products.entity.ts` | price multiplier on `fluxTokenPrice` |
+| `user_product.usedTokens`, `user_product.extraTokens` | back `src/entities/user_product.entity.ts` | Flux Credits used this cycle, Flux Credits included |
+| `user.trialTokens` | back `src/entities/user.entity.ts` | free trial Flux Credits |
+| `user_spaces.usedTokens`, `user_spaces.limit` | back `src/entities/user_spaces.entity.ts` | Flux Credits a member used in a space this month, and the member's monthly limit |
+| `company_user_report.tokenUsed`, `user_flow_report.tokenUsed`, `usage.usedTokens` | back `src/app-api/product/product.service.ts` | Flux Credits |
+| `token_transaction.used_tokens`, `token_transaction.cost` | back `src/entities/token_transaction.entity.ts` | Flux Credits charged, and their USD cost |
+| `completion_log.inputTokens`, `outputTokens`, `cacheReadTokens`, `cacheWriteTokens` | back `src/entities/completion_log.entity.ts` | **provider tokens** |
+| `completion_log.fluxInputTokens`, `fluxOutputTokens` | back `src/entities/completion_log.entity.ts` | Flux Credits for input and output |
+| `node_executions.outputData.nodeUsedTokens` | worker `src/modules/temporal/activities/activities.service.ts` (reconciled from `token_transaction`) | Flux Credits of the node run |
+| flow node `data.nodeUsedTokens` (editor) | worker `text-generator.service.ts`, `image-generator.service.ts` | **mixed**: the Text Generator writes provider tokens, the Image Generator writes Flux Credits. A known issue; do not "fix" one side from this table alone |
+| `/me.totalTokens`, `spentTokens`, `freeTokens`, `usedTokens` | back `src/app-auth/auth/auth.controller.ts` | Flux Credits |
+| `FlowRunDto.totalTokens`, `FlowRunNodeDto.usedTokens`, `totalTokensUsed` | back `src/shared/responses/flow-run.dto.ts`, `flow-run-node.dto.ts`, `src/app-api/flux/flux.controller.ts` | Flux Credits |
+| MCP `tokens` (run status), `totalTokens` (`list_runs`) | back `src/app-mcp/mcp-run-status.service.ts`, mcp-server `src/tools/handlers/run-tools.handler.ts` | Flux Credits, decimal |
+| `/open-ai/get-completion` `usedTokens` | back `src/app-api/openAI/openAi.controller.ts` | Flux Credits charged |
+| `chargeTokensActivity`, `POST /worker/charge-tokens` | worker `activities.service.ts`, back `src/temporal/worker.controller.ts` | takes **provider tokens** in, charges Flux Credits |
+| `flows.maxRunCredits`, `agent_build.fluxCredits`, `superchat_message.flux_credits` | back `src/entities/flow.entity.ts`, `agent_build.entity.ts`, `superchat_message.entity.ts` | Flux Credits |
+| `user_product.fluxCredits`, `report.fluxCreditsUsed`, `user.fluxTokens` | back `src/entities/` | legacy, nothing writes them |
+| error codes `insufficient_quota`, `space_limit_reached`, `guest_preview_exhausted` | back `src/app-api/product/node-credit-gate.ts` | plan credits used up, space monthly limit reached, guest preview credits used up |
+| socket event `trial-tokens` | back `product.service.ts`, front `RemainingTokens.tsx` | payload in Flux Credits |
+
+New code names the unit `credits`.
 
 ## Execution
 

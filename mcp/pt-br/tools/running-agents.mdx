@@ -67,7 +67,7 @@ Retorna:
 |-------|------|-----------|
 | `runId` | string | A execução informada. |
 | `status` | `"pending"` \| `"in_progress"` \| `"completed"` \| `"error"` \| `"cancelled"` | Estado atual da execução. `pending` está na fila e não começou; `completed`, `error` e `cancelled` são finais. Uma execução que você cancelou reporta `cancelled`, e o campo `error` traz `Run cancelled`. |
-| `tokens` | number | FluxCredits consumidos — uma quantidade decimal de créditos, não uma contagem de tokens do provider. O total vem dos créditos cobrados na execução e inclui o que os agentes chamados pela execução (`fluxBox`, `libraryNode`) gastaram. |
+| `tokens` | number | Flux Credits consumidos — uma quantidade decimal de créditos, não uma contagem de tokens do provider. O total vem dos créditos cobrados na execução e inclui o que os agentes chamados pela execução (`fluxBox`, `libraryNode`) gastaram. |
 | `cost` | number | Custo atribuído à execução. |
 | `durationMs` | number | Duração real. |
 | `error` | string \| null | Motivo da falha, ou `null` quando não houver. |
@@ -183,7 +183,7 @@ Cada execução contém:
 | `startedAt` / `finishedAt` | ISO 8601 | |
 | `durationMs` | integer | |
 | `nodeCount` | integer | |
-| `totalTokens` | integer | |
+| `totalTokens` | number | Os Flux Credits que a execução usou, um número decimal, não tokens do provider. |
 | `cost` | number | |
 | `trigger` | `"api"` \| `"webhook"` \| `"scheduled"` \| `"manual"` \| `null` | Como a execução começou, nos mesmos quatro grupos da coluna **Trigger** da página Logs. `null` para execuções que nenhum grupo cobre: execuções iniciadas por um node **Agent Caller** ou **Library**, execuções em lote, conversas de chatbot, execuções de formulário e execuções via MCP. Veja [Logs e retenção](/product-guide/pt-br/running-agents/logs-and-retention#o-que-a-coluna-trigger-mostra). |
 | `source` | `"agent"` \| `"node"` | `agent` para uma execução completa, `node` para a execução de um único node pelo editor. |
