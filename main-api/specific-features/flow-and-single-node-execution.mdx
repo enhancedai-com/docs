@@ -376,6 +376,8 @@ Returns the latest `NodeExecution` row for the pair. The response is the entity 
 }
 ```
 
+A large `outputData` (over 256 KB, stored in S3) is read back and returned in full. A large `input` is not: it comes back as an object with only `bytes` (its size) and `preview` (its first 200 characters), with no storage address, and as `null` when the run was redacted. To read the full input, use `GET /executions_logs/flows/:flowId/runs/:execId/nodes/full`.
+
 ## Frontend integration
 
 ### Triggering a single-node Run
