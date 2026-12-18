@@ -28,6 +28,13 @@ A field that only one node type carries and that is still not configuration goes
   "usedTokens": "Run result: the credits the last run used, written by the platform.",
   "nodeUsedTokens": "Run result: the credits the node used, written by the platform.",
   "sensitiveFields": "PHI setting: the input fields a person marked as sensitive, so their values are redacted from run logs and audit records. Set in the node's Sensitive fields section, not part of its configuration.",
-  "spaceId": "The workspace the node belongs to. The platform fills and reads it; never write it."
+  "spaceId": "The workspace the node belongs to. The platform fills and reads it; never write it.",
+  "hasExecutionError": "Run state: whether the last run of the node failed, written by the editor and the platform.",
+  "errorAt": "Run result: when the last failed run of the node failed, written by the platform.",
+  "partialOutput": "Run state: marks the output the platform saved when a run of the node was cancelled before it finished.",
+  "currentExecId": "Run state: the id of the run the editor started from this node, used to follow its progress.",
+  "executionExecId": "Run state: the execution id the editor last received from run events for this node, used to fetch its output.",
+  "executionRunId": "Run state: the id of the run the editor last received from run events for this node.",
+  "executionRunKind": "Run state: whether the node last ran alone or as part of the agent, written by the editor from run events."
 }
 ```
