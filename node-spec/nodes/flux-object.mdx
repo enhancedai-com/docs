@@ -115,13 +115,17 @@ TIP: This makes agents "remember" previous messages. Stores User/Assistant messa
   "implementation": {
     "frontComponent": "src/components/nodes/SmallMemory.tsx",
     "frontFields": [
-      "chat", "clearOnExecution", "entries", "selectedChat", "selectedIndex", "selectedNumber",
-      "selectedType", "sensitiveFields", "sessionEnabled", "userSessionsChat"
+      "chat", "clearOnExecution", "entries", "entriesPaged", "entryCount", "selectedChat",
+      "selectedIndex", "selectedNumber", "selectedType", "sensitiveFields", "sessionEnabled",
+      "userSessionsChat"
     ],
     "workerModule": null,
     "workerFields": []
   },
-  "internalFields": {},
+  "internalFields": {
+    "entriesPaged": "Editor state: back sets it on the copy of a Small Memory it sends to the editor when the entries stay on the server and the editor loads them page by page. Never stored on the node.",
+    "entryCount": "Editor metric: how many entries a paged Small Memory holds, computed by back for the editor's pager. Never stored on the node."
+  },
   "review": {"fieldsCheckedOn": "2026-11-25", "realRunCheckedOn": null}
 }
 ```

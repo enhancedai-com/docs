@@ -35,6 +35,10 @@ A field that only one node type carries and that is still not configuration goes
   "currentExecId": "Run state: the id of the run the editor started from this node, used to follow its progress.",
   "executionExecId": "Run state: the execution id the editor last received from run events for this node, used to fetch its output.",
   "executionRunId": "Run state: the id of the run the editor last received from run events for this node.",
-  "executionRunKind": "Run state: whether the node last ran alone or as part of the agent, written by the editor from run events."
+  "executionRunKind": "Run state: whether the node last ran alone or as part of the agent, written by the editor from run events.",
+  "errorDevMessage": "Run result: the technical error of the last failed run, written by the platform for the run log. Never shown as the user-facing error.",
+  "errorCategory": "Run result: the category of the error of the last failed run, written by the platform.",
+  "errorField": "Run result: the input field the error of the last failed run points to, written by the platform; null when no field is to blame.",
+  "fromPagedSmallMemory": "Run state on an edge-fed entry of a handle's Data list, not a data key: the editor sets it when run results arrive and the entry's text comes from a Small Memory whose entries are paged, then shows a placeholder instead of the text."
 }
 ```
