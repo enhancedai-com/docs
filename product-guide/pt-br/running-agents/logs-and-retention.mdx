@@ -114,6 +114,7 @@ O FluxPrompt limpa os logs todos os dias:
 | Quando você diminui uma janela | Os logs mais antigos que a nova janela são apagados na hora. |
 | Depois de 7 dias | As entradas e saídas dos nodes de uma execução são removidas para economizar espaço. O status e o texto do resultado ficam. O node mostra **I/O expired** e a página da execução diz **This run’s data is unavailable due to retention limits.** |
 | Depois da janela do space | Os logs da execução são apagados para sempre. |
+| 31 dias depois da execução, no máximo | As entradas e saídas grandes dos nodes, que o FluxPrompt guarda como arquivos, são apagadas, mesmo quando o space guarda os logs por mais tempo. |
 | Sempre | Só as 50 execuções mais recentes de cada node são guardadas, seja qual for a janela. |
 
 ## Limites

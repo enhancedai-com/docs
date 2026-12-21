@@ -112,6 +112,7 @@ FluxPrompt cleans up logs every day:
 | When you shorten a window | Logs older than the new window are deleted right away. |
 | After 7 days | A run's node inputs and outputs are removed to save space. The run's status and result text stay. The node shows **I/O expired**, and the run page says **This run’s data is unavailable due to retention limits.** |
 | After the space's window | The run's logs are deleted permanently. |
+| 31 days after the run, at the latest | Large node inputs and outputs, which FluxPrompt stores as files, are deleted, even when the space keeps its logs longer. |
 | Always | Only the latest 50 runs of each node are kept, whatever the window. |
 
 ## Limits
