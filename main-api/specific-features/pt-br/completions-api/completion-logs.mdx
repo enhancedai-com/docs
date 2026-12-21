@@ -20,6 +20,8 @@ A tabela de logs usa `GET /completions/logs`. O endpoint resolve a empresa e o p
 
 A página carrega os últimos 7 dias por padrão e mostra 25 linhas por página. Um intervalo de datas pode cobrir no máximo 31 dias. Um intervalo maior devolve `400 range_too_wide`.
 
+Os logs ficam disponíveis nesta página e na exportação em CSV por 10 anos. Depois de 10 anos, eles são apagados de forma permanente e não podem ser recuperados.
+
 ### Contas da equipe da plataforma e de suporte
 
 Quando um admin da empresa vê os logs, as requisições feitas por contas da equipe da plataforma e de suporte que são membros da empresa ficam de fora. As linhas delas não aparecem na tabela nem na exportação em CSV, mesmo quando você filtra por usuário.

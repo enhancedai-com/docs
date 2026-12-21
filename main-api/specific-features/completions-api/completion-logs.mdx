@@ -20,6 +20,8 @@ The log table is backed by `GET /completions/logs`. The endpoint resolves the ca
 
 The page loads the last 7 days by default and shows 25 rows per page. A date range can span at most 31 days. A wider range returns `400 range_too_wide`.
 
+Logs stay available on this page and in the CSV export for 10 years. After 10 years, they are deleted permanently and cannot be recovered.
+
 ### Platform staff and support accounts
 
 When a company admin views the logs, requests made by platform staff and support accounts that are members of the company are left out. Their rows do not appear in the table or in the CSV export, even when you filter by user.
