@@ -26,9 +26,9 @@ const worker = await Worker.create({
   connection: this.temporalService.connection,
   namespace: "default",
   taskQueue: process.env.TEMPORAL_TASK_QUEUE || "enhanced-ai-queue",
-  maxConcurrentWorkflowTaskExecutions: 20,
+  maxConcurrentWorkflowTaskExecutions: MAX_CONCURRENT_WORKFLOW_TASK_EXECUTIONS,
   maxConcurrentActivityTaskExecutions: MAX_CONCURRENT_ACTIVITY_TASK_EXECUTIONS,
-  maxCachedWorkflows: 20,
+  maxCachedWorkflows: MAX_CACHED_WORKFLOWS,
   defaultHeartbeatThrottleInterval: "2 seconds",
   maxHeartbeatThrottleInterval: "2 seconds",
   shutdownGraceTime: WORKER_SHUTDOWN_GRACE_MS,
@@ -101,9 +101,9 @@ taskQueue: process.env.TEMPORAL_TASK_QUEUE || "enhanced-ai-queue",
 
 | Setting | Value | Description |
 |---------|-------|-------------|
-| `maxConcurrentWorkflowTaskExecutions` | 20 | Maximum workflow tasks processed simultaneously |
-| `maxConcurrentActivityTaskExecutions` | 10 (`MAX_CONCURRENT_ACTIVITY_TASK_EXECUTIONS`, `temporal.constants.ts`) | Maximum activity tasks processed simultaneously |
-| `maxCachedWorkflows` | 20 | Maximum workflows kept in memory cache |
+| `maxConcurrentWorkflowTaskExecutions` | 40 (`MAX_CONCURRENT_WORKFLOW_TASK_EXECUTIONS`, `temporal.constants.ts`) | Maximum workflow tasks processed simultaneously |
+| `maxConcurrentActivityTaskExecutions` | 20 (`MAX_CONCURRENT_ACTIVITY_TASK_EXECUTIONS`, `temporal.constants.ts`) | Maximum activity tasks processed simultaneously |
+| `maxCachedWorkflows` | 60 (`MAX_CACHED_WORKFLOWS`, `temporal.constants.ts`) | Maximum workflows kept in memory cache |
 | `defaultHeartbeatThrottleInterval` / `maxHeartbeatThrottleInterval` | 2 seconds | How often activity heartbeats are sent to the server |
 | `shutdownGraceTime` | 100 000 ms (`WORKER_SHUTDOWN_GRACE_MS`) | Time running activities get to finish after shutdown starts |
 | `shutdownForceTime` | 110 000 ms (`WORKER_SHUTDOWN_FORCE_MS`) | Time after which shutdown is forced |
