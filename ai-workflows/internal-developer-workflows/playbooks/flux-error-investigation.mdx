@@ -20,7 +20,7 @@ This playbook gives you the order to query the three data sources so you can rul
 | --- | --- | --- |
 | **DB `flows_logs`** | Was the run recorded? What was `status` / `error_message`? | A `Successfully ran` row does NOT mean a useful run — it means no exception escaped |
 | **CloudWatch** `/ecs/api-task-definition-prod` | Stack traces, raw stdout, `[SpaceRunLog gate]`/`persisted` markers, identifying `processId`s that never completed | JSON is split line-per-`console.log` — hard to search structurally. Filter syntax rejects parens and apostrophes |
-| **Datadog** `service:EnhancedAILogging env:production` (US5) | The **request body** the customer sent (`@usage.bodySent.*`), who called (`@user.email`), what flow (`@flow.id`), structured AI/billing logs | App Key must be scoped to `logs_read_data` |
+| **Datadog** `service:EnhancedAILogging env:production` (US5) | Who called (`@user.email`), what flow (`@flow.id`), the size of the request and the execution id, structured AI/billing logs. **Never the request body** | App Key must be scoped to `logs_read_data` |
 
 ## Standard investigation order
 
@@ -32,7 +32,7 @@ Before you query anything, lock down:
 - **Approximate time of failure** in UTC (convert "agora" / "10 min atrás" right away)
 - **What they observed** — HTTP status + response body, or screenshot
 
-Don't proceed without these. Half the bugs are payload-shape mismatches and the body tells you in 5 seconds.
+Don't proceed without these. Half the bugs are payload-shape mismatches, so ask for the request the customer sent too.
 
 ### 2. DB — fastest signal
 
@@ -53,14 +53,19 @@ Run this through [`ec2-tunnel-prod`](/ai-workflows/internal-developer-workflows/
 | Result | What it means | Next step |
 | --- | --- | --- |
 | `Error while running` + non-null `error_message` | You have the surface error | Drill into CloudWatch/Datadog only if more detail is needed |
-| `Successfully ran` but customer reports failure | **Soft failure** — flow completed without exception but the output was useless | Go to **Datadog** next, not CW |
+| `Successfully ran` but customer reports failure | **Soft failure** — flow completed without exception but the output was useless | Open the run's node inputs next (step 3), not CW |
 | No rows in the window | Either the run never reached wrap-up, or the reporter is looking at the wrong flow / time | Cross-check with CloudWatch gate logs |
 
 If `flows_logs` is empty but the user insists they tested, query the flow + owner to confirm they're on the right one (especially when sibling flows like `InTake - Analysis` vs `InTake - Transcription` exist).
 
-### 3. Datadog — what did the customer actually send
+### 3. What did the customer actually send
 
-The `bodySent` log is what separates "engine bug" from "customer payload bug":
+What each node received separates "engine bug" from "customer payload bug". Application logs hold no request content, so read it in this order:
+
+1. **The run's log.** Open the run on the **Logs** page and check the input of each node. Inputs stay for 7 days at most. A node keeps only its latest 50 runs, and a shorter Log Retention window removes them earlier.
+2. **The customer's own request.** Ask for it when the inputs are gone, or when the run stopped before its first node. A wrong `inputId` does that: the error is `Error reading node, please check this inputId`.
+
+Use Datadog to find the call, its caller and its size:
 
 ```bash
 curl -s -X POST "https://api.$DD_SITE/api/v2/logs/events/search" \
@@ -82,7 +87,9 @@ Look for `message:"API V2"` entries. Key facets:
 
 | Facet | What it tells you |
 | --- | --- |
-| `@usage.bodySent` | The full request body the customer sent |
+| `@usage.bodyBytes` | Size of the request body, in bytes |
+| `@usage.variableInputsCount` | How many inputs the customer sent. `0` means `variableInputs` was missing or was not a list |
+| `@usage.executionId` | The id the API returned to the caller |
 | `@usage.requestInfo` | HTTP path, hostname, IP, userAgent |
 | `@user.email` | API key owner (the caller) |
 | `@flow.id` / `@flow.name` | Which flow was invoked |
@@ -126,9 +133,9 @@ A 5–10 min window around the failure timestamp is usually enough.
 
 | Signal | What it means | Next step |
 | --- | --- | --- |
-| `flows_logs.status='Successfully ran'`, customer reports failure | Soft failure — output was useless | Datadog `bodySent` |
-| `nodesCaptured: 1` (less than the flow's node count) | Flow exited early — usually missing/wrong input | Datadog `bodySent` — is the `variableInputs` shape right? |
-| Output JSON contains "fallback" / apology / cached string | AI node ran with bad input (URL passed as text when transcription was expected) | Compare `bodySent` to what the flow's `varInputNode` expects |
+| `flows_logs.status='Successfully ran'`, customer reports failure | Soft failure — output was useless | The run's node inputs |
+| `nodesCaptured: 1` (less than the flow's node count) | Flow exited early — usually missing/wrong input | Datadog `@usage.variableInputsCount`, then the customer's request: is the `variableInputs` shape right? |
+| Output JSON contains "fallback" / apology / cached string | AI node ran with bad input (URL passed as text when transcription was expected) | Compare the node inputs in the run's log to what the flow's `varInputNode` expects |
 | `error_message: "URL provided could not be reached..."` | Audio URL fetch failed | Datadog `error_type:audio_transcription_url_fetch_failed` |
 | `[SpaceRunLog gate]` present, `persisted` missing | Unhandled crash or hang | `flows_logs` should also have an `Error while running` row |
 | `userBilled.email` ≠ `user.email` | Normal — workspace owner ≠ flow author | No action; don't conflate them |
@@ -144,8 +151,8 @@ A customer reported an intake flow returning JSON full of `"Whoops! audio didn't
   <Step title="CloudWatch">
     `[SpaceRunLog persisted]` for the relevant `processId` showed `nodesCaptured: 1`. The flow has 5 nodes, so it exited almost immediately after the starter. No exception, no audio fetch attempted.
   </Step>
-  <Step title="Datadog">
-    Searching `service:EnhancedAILogging env:production @flow.id:<UUID>` for a 10-min window around the test revealed `bodySent`:
+  <Step title="The request">
+    The request the customer sent was:
     ```json
     {
       "variableInputs": [{
@@ -166,7 +173,7 @@ A customer reported an intake flow returning JSON full of `"Whoops! audio didn't
 
 ## Key lessons
 
-1. **`Successfully ran` is not a green light.** When DB says fine but the customer says broken, go straight to Datadog `bodySent`.
+1. **`Successfully ran` is not a green light.** When DB says fine but the customer says broken, go straight to what the nodes received.
 2. **`nodesCaptured: 1` is the strongest single signal** that the engine short-circuited — almost always payload-shape or wrong-flow.
 3. **Diagnostic improvements are only useful if the code path is exercised.** Verify the failing path before designing the fix.
 

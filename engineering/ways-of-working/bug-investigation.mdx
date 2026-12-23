@@ -21,7 +21,7 @@ Go in this order and stop as soon as the evidence is conclusive. Jumping to logs
     Most "X is missing" reports are a UUID typo, the wrong environment, a missing migration or a versioning issue, not a code bug. Check the row, its `versionId`, the ownership chain (flow, folder, space or company or user), `flows_logs`, and `node_executions` (World B only). Use the `ec2-tunnel-prod` skill, or delegate to the `db-investigator` agent.
   </Step>
   <Step title="Datadog for the application error shape">
-    Datadog (US5) holds the request body the customer sent and the structured error logs. Keep time windows tight.
+    Datadog (US5) holds the structured error logs and, for each API call, the caller, the flow, the execution id and the size of the request. It does not hold the request body. Keep time windows tight.
   </Step>
   <Step title="CloudWatch for crashes and cadence">
     `/ecs/api-task-definition-{dev,staging,prod}` for container-level evidence. A clockwork hourly failure almost always means a cron.
@@ -32,7 +32,7 @@ When flows fail broadly across node types, or right after a deploy, run the `pro
 
 ## "Successfully ran" is not a useful run
 
-`flows_logs.status = 'Successfully ran'` only means no exception escaped. When the customer says it is broken and the database says it is fine, go straight to the request body in Datadog. An AI node that returns an apology or a fallback string usually ran on bad input.
+`flows_logs.status = 'Successfully ran'` only means no exception escaped. When the customer says it is broken and the database says it is fine, go straight to what the nodes received, in the run's log. An AI node that returns an apology or a fallback string usually ran on bad input.
 
 ## Prove the execution path before fixing again
 

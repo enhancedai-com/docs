@@ -308,7 +308,7 @@ The case above wasn't a leak, but the `back/` codebase does have leak-prone patt
   </Accordion>
 
   <Accordion title="winston.logger.ts — Datadog HTTP transport">
-    `winston.transports.Http` buffers logs in memory when Datadog is slow. Each entry includes the customer's full request body (`usage.bodySent`). Slow Datadog → growing queue → leak proportional to log volume.
+    `winston.transports.Http` buffers logs in memory when Datadog is slow. Entries hold ids and sizes, not request bodies, so each one is small. Slow Datadog → growing queue → leak proportional to log volume.
 
     Path: `back/src/logging/winston.logger.ts`
   </Accordion>
