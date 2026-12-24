@@ -1,6 +1,6 @@
 ---
 title: "Logs de completions"
-description: "A página de admin para inspecionar os logs por requisição da Completions API — filtros, paginação por cursor, a referência das colunas (incluindo tokens flux vs tokens do provedor, custo, latência e status) e a exportação em CSV."
+description: "A página de admin para inspecionar os logs por requisição da Completions API — filtros, paginação por cursor, a referência das colunas (incluindo Flux Credits vs tokens do provedor, custo, latência e status) e a exportação em CSV."
 ---
 
 Completion logs é uma página de admin que lista cada requisição da Completions API como uma linha individual. Cada linha registra quem fez a requisição, qual modelo e qual provedor a executaram, como ela terminou, quantos tokens consumiu, quanto custou e quanto tempo levou. Você filtra a lista por data, status, provedor, modelo e usuário, percorre os resultados com um cursor e exporta o conjunto filtrado como CSV.
@@ -66,20 +66,20 @@ Cada linha corresponde a um registro de `completion_log`. A tabela exibe os camp
 | Model | `model` | O id do modelo que executou. |
 | Provider | `provider` | O provedor para o qual o modelo foi resolvido. |
 | Status | `status`, `errorCode` | Status HTTP, em verde para 2xx e em vermelho para 4xx/5xx. Quando há um `errorCode`, ele aparece no lugar do status numérico. |
-| Flux in | `fluxInputTokens` | Tokens de entrada cobrados em flux (a unidade de cobrança do FluxPrompt). |
-| Flux out | `fluxOutputTokens` | Tokens de saída cobrados em flux. |
+| Flux in | `fluxInputTokens` | Tokens de entrada convertidos em **Flux Credits**, a unidade de cobrança do FluxPrompt. |
+| Flux out | `fluxOutputTokens` | Tokens de saída convertidos em **Flux Credits**. |
 | Cost | `cost` | Custo monetário da requisição. Zero aparece como `—`. |
 | Latency | `latencyMs` | Latência de ponta a ponta da requisição, em milissegundos. |
 | Mode | `stream` | `Stream` para requisições com streaming, `Sync` para requisições sem streaming. |
 
-### Tokens flux vs tokens do provedor
+### Flux Credits vs tokens do provedor
 
 Cada log guarda duas medidas de tokens distintas:
 
 - **Tokens do provedor** (`inputTokens`, `outputTokens`) — as contagens brutas de tokens informadas pelo provedor do modelo. São números inteiros.
-- **Tokens flux** (`fluxInputTokens`, `fluxOutputTokens`) — os tokens de entrada e de saída convertidos em flux, a unidade de cobrança do FluxPrompt. São números decimais e correspondem ao que a conta de fato paga.
+- **Flux Credits** (`fluxInputTokens`, `fluxOutputTokens`) — os tokens de entrada e de saída convertidos em créditos, a unidade de cobrança do FluxPrompt. São números decimais e correspondem ao que a conta de fato paga. Os nomes dos campos mantêm `Tokens`; a unidade é Flux Credits. Veja [Glossário, Billing](/engineering/ways-of-working/glossary#billing).
 
-A tabela mostra as colunas de flux porque elas refletem o que foi cobrado. Os dois pares entram na exportação em CSV, para que você possa conciliar o uso bruto do provedor com o valor cobrado.
+A tabela mostra as colunas de Flux Credits porque elas refletem o que foi cobrado. Os dois pares entram na exportação em CSV, para que você possa conciliar o uso bruto do provedor com o valor cobrado.
 
 ### Tokens de cache
 

@@ -1,6 +1,6 @@
 ---
 title: "Completion logs"
-description: "The admin page for inspecting per-request Completions API logs — filters, cursor pagination, the column reference (including flux tokens vs provider tokens, cost, latency, status), and CSV export."
+description: "The admin page for inspecting per-request Completions API logs — filters, cursor pagination, the column reference (including Flux Credits vs provider tokens, cost, latency, status), and CSV export."
 ---
 
 Completion logs is an admin page that lists every Completions API request as an individual row. Each row records who made the request, which model and provider ran it, how it finished, how many tokens it consumed, what it cost, and how long it took. You filter the list by date, status, provider, model, and user, page through results with a cursor, and export the filtered set as a CSV.
@@ -66,20 +66,20 @@ Each row maps to a `completion_log` record. The table surfaces the fields that m
 | Model | `model` | The model id that ran. |
 | Provider | `provider` | The provider the model resolved to. |
 | Status | `status`, `errorCode` | HTTP status, shown green for 2xx and red for 4xx/5xx. When an `errorCode` is present it is shown instead of the numeric status. |
-| Flux in | `fluxInputTokens` | Input tokens billed in flux (FluxPrompt's billing unit). |
-| Flux out | `fluxOutputTokens` | Output tokens billed in flux. |
+| Flux in | `fluxInputTokens` | Input tokens converted to Flux Credits, FluxPrompt's billing unit. |
+| Flux out | `fluxOutputTokens` | Output tokens converted to Flux Credits. |
 | Cost | `cost` | Monetary cost of the request. Zero renders as `—`. |
 | Latency | `latencyMs` | End-to-end request latency in milliseconds. |
 | Mode | `stream` | `Stream` for streamed requests, `Sync` for non-streamed. |
 
-### Flux tokens vs provider tokens
+### Flux Credits vs provider tokens
 
 Each log stores two distinct token measurements:
 
 - **Provider tokens** (`inputTokens`, `outputTokens`) — the raw token counts reported by the model provider. These are integers.
-- **Flux tokens** (`fluxInputTokens`, `fluxOutputTokens`) — the input and output tokens converted into flux, FluxPrompt's billing unit. These are decimals and are what the account is actually billed.
+- **Flux Credits** (`fluxInputTokens`, `fluxOutputTokens`) — the input and output tokens converted into Flux Credits, FluxPrompt's billing unit. These are decimals and are what the account is actually billed. The field names keep `Tokens`; the unit is Flux Credits. See [Glossary, Billing](/engineering/ways-of-working/glossary#billing).
 
-The table displays the flux columns because they reflect what was billed. Both pairs are included in the CSV export so you can reconcile the raw provider usage against the billed amount.
+The table displays the Flux Credit columns because they reflect what was billed. Both pairs are included in the CSV export so you can reconcile the raw provider usage against the billed amount.
 
 ### Cache tokens
 
